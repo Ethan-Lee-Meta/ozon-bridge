@@ -119,8 +119,13 @@ $('save-token').addEventListener('click', async () => {
 });
 
 try {
-  chrome.runtime.sendMessage({ type: 'check-capture-jobs' }).catch(() => {});
-  const { pairToken, draft } = await chrome.storage.local.get(['pairToken', 'draft']);
+  const claimStatus = await chrome.runtime.sendMessage({ type: 'check-capture-jobs' }).catch(error => ({ ok: false, error: error?.message || '插件后台未能启动' }));
+  const { pairToken, draft, lastCaptureError } = await chrome.storage.local.get(['pairToken', 'draft', 'lastCaptureError']);
   if (pairToken) { $('token').value = pairToken; $('pair-state').textContent = '已保存配对码'; }
   if (draft?.url && Array.isArray(draft.images) && Array.isArray(draft.specs) && Array.isArray(draft.warnings)) { render(draft); setStatus('已恢复上次采集记录。可以重新采集当前页，或继续下载 / 发送。'); }
+  if (claimStatus?.ok === false) {
+    $('settings').open = true;
+    setStatus(`自动领取失败：${claimStatus.error || lastCaptureError || '请检查配对码和本机服务'}。重新核对配对码，或在商品页手动采集发送。`, 'error');
+  } else if (claimStatus?.status === 'opened') setStatus('已自动打开采集任务。请切换到新标签页，登录并确认规格；必要时手动采集发送。', 'success');
+  else if (!draft && claimStatus?.status === 'idle') setStatus('已连接工作台，当前没有等待的任务。可返回工作台创建任务，或在此手动采集。','success');
 } catch { setStatus('浏览器存储暂不可用，仍可采集并下载资料包。', 'error'); }
