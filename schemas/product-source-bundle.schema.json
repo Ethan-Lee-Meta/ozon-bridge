@@ -148,6 +148,47 @@
               }
             }
           }
+        },
+        "ozon_variant": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "axis",
+            "axis_label",
+            "value",
+            "family_key",
+            "notes"
+          ],
+          "properties": {
+            "axis": {
+              "enum": [
+                "volume",
+                "color",
+                "size",
+                "quantity",
+                "model",
+                "custom"
+              ]
+            },
+            "axis_label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            },
+            "value": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "family_key": {
+              "type": "string",
+              "pattern": "^PDD-[A-Z0-9-]{1,60}$"
+            },
+            "notes": {
+              "type": "string",
+              "maxLength": 500
+            }
+          }
         }
       }
     },
