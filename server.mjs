@@ -300,9 +300,22 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
       if (match && req.method === 'DELETE') {
         await readJson(req);
         json(res, await store.transact(state => {
-          const p = find(state.products, match[1]); if (locked(p) || p.status === 'imported') throw new InputError('存在未核对任务或已导入商品，不能删除本地追溯和导入记录。', 409);
+          const p = find(state.products, match[1]); if (locked(p) || p.status === 'imported' || state.workflowTasks?.some(task => task.product_id === p.id && task.status === 'running')) throw new InputError('存在运行中的任务、未核对回执或已导入 Ozon 的商品，不能删除本机记录。可先处理任务或将其移出工作区。', 409);
           state.products = state.products.filter(item => item.id !== p.id); return { deleted: true };
         })); return;
+      }
+      match = route.match(/^\/api\/products\/([^/]+)\/workspace-visibility$/);
+      if (match && req.method === 'POST') {
+        const data = await readJson(req);
+        if (!data || typeof data.hidden !== 'boolean' || Object.keys(data).some(key => key !== 'hidden')) throw new InputError('只接受 hidden=true/false；不会删除 Ozon 线上商品。');
+        json(res, await store.transact(state => {
+          const product = find(state.products, match[1]);
+          // Presentation-only operation: never alter draft, publishing status, offer id
+          // or revision. Imported/unknown publication records stay recoverable.
+          product.archivedFromWorkbench = data.hidden;
+          return { product_id: product.id, hidden: data.hidden, note: data.hidden ? '已移出工作区；本机商品记录与 Ozon 历史关联保留，可恢复。' : '已恢复到商品工作区。' };
+        }));
+        return;
       }
       match = route.match(/^\/api\/products\/([^/]+)\/manual-publication$/);
       if (match && req.method === 'GET') { attachment(res, manualPublicationTemplate(find(store.state.products, match[1])), 'manual-publication.json'); return; }

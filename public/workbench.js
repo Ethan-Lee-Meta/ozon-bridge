@@ -8,7 +8,7 @@ function imageUrl(value){try{const u=new URL(value);return ['https:','http:'].in
 export function productLabel(product) {
   return Number.isSafeInteger(product?.productNo) && product.productNo > 0
     ? `商品 #${String(product.productNo).padStart(4,'0')}`
-    : `商品 ${String(product?.id||'未知').slice(0,8)}`;
+    : `商品编号待同步（${String(product?.id||'未知').slice(0,8)}）`;
 }
 // Content conversion writes draft.missing_fields: these are pending inputs, not Ozon API errors.
 // Provide corrective navigation without silently deleting a missing-field entry.
@@ -79,7 +79,8 @@ export function renderCaptureStatus(wf={}) {
 }
 
 export function renderWorkbench(state,wf={}) {
-  const products=state.products||[],connection=wf.extension?.connected;
+  const allProducts=state.products||[],products=allProducts.filter(p=>!p.archivedFromWorkbench),archived=allProducts.filter(p=>p.archivedFromWorkbench),connection=wf.extension?.connected;
+  const numberPending=allProducts.some(p=>!Number.isSafeInteger(p.productNo)||p.productNo<=0);
   return `<section class="wb-hero">
     <div><div class="wb-eyebrow">PRODUCT BRIDGE / 商品桥 2.0</div><h1>从一个链接，<br>到一件准备好的商品。</h1><p>采集、整理、俄语创作和发布，每一步都看得见。</p></div>
     <div class="wb-hero-note"><span>拼多多</span><b>→</b><span>Codex</span><b>→</b><span>Ozon</span><small>原始资料保留本机 · 手动与自动共用流程</small></div>
@@ -88,7 +89,9 @@ export function renderWorkbench(state,wf={}) {
   <aside class="wb-rules"><strong>发布内容清理规则</strong><p>文字和图片均去掉：<b>商品自身品牌、店名及商家信息、客服与联系方式、发货时效、退货及售后宣传。</b>配件可保留有依据的兼容品牌 / 型号。原始资料保留用于核对。</p><button class="row-link" data-view="rules">查看完整规则 ↗</button></aside>
   <ol class="wb-steps"><li><span>01</span><b>获取资料</b><small>正常浏览器采集</small></li><li><span>02</span><b>查看与下载</b><small>原图 + 文字 + OCR</small></li><li><span>03</span><b>交给 Codex</b><small>俄语图文与场景图</small></li><li><span>04</span><b>导入并发布</b><small>检查后上架，核对结果</small></li></ol>
   <section class="wb-products"><div class="wb-section-title"><div><h2>商品工作区 <span>${products.length}</span></h2><p>选择下一步。高级资料随时可以展开修改。</p></div><button type="button" class="button primary wb-upload" data-wf-action="choose-import">导入转换结果</button><input id="wb-file-upload" type="file" data-wf-upload accept=".json,application/json" hidden></div>
-  ${products.length?`<div class="wb-product-grid">${products.map(p=>productCard(p,wf)).join('')}</div>`:`<div class="wb-empty"><span>↗</span><h3>第一件商品，从上面的链接开始。</h3><p>登录拼多多的浏览器采集图片与描述，软件会整理到同一个资料包。</p><button class="button secondary" data-action="demo">用示例了解流程</button></div>`}</section>
+  ${numberPending?'<div class="wb-number-warning" role="status">检测到旧版商品没有正式编号。请停止本机商品桥进程并重新启动最新版程序；服务器启动时会按原创建时间补齐 #0001、#0002 等固定编号。仅刷新网页无法完成迁移。</div>':''}
+  ${products.length?`<div class="wb-product-grid">${products.map(p=>productCard(p,wf)).join('')}</div>`:`<div class="wb-empty"><span>↗</span><h3>工作区当前没有商品</h3><p>可以通过上方链接采集新商品，也可以从下方恢复已移出的商品。</p><button class="button secondary" data-action="demo">用示例了解流程</button></div>`}
+  ${archived.length?`<details class="wb-archived"><summary>已移出工作区 · ${archived.length} 件（可恢复）</summary><div class="wb-archived-list">${archived.map(p=>`<div class="wb-archived-entry"><div><b>${esc(productLabel(p))}</b><span>${esc(p.source?.title||'未命名商品')}</span></div>${btn('product-restore','恢复到工作区',p.id,'secondary')}</div>`).join('')}</div></details>`:''}</section>
   ${renderActivity(wf)}
   <div class="wb-bottom-note">软件下载、打包、上传和本机 OCR 不调用模型；Codex 阅读、检查、转换和生成图片会消耗用量。</div>`;
 }
@@ -107,7 +110,8 @@ function productCard(p,wf){
   const phase=p.publication?.summary?.stage==='on_sale'?'平台已核验可售':stages[p.status]||'待处理';
   return `<article class="wb-product"><div class="wb-product-top"><div class="wb-cover">${image?`<img src="${esc(image)}" alt="${converted?'俄语转换图预览':'商品原图'}" loading="lazy" referrerpolicy="no-referrer">`:'<span>暂无图片</span>'}</div><div class="wb-product-intro"><span class="wb-badge ${p.sample?'sample':''}">${p.sample?'示例 · 不会真实发布':esc(phase)}</span><span class="wb-product-number">${esc(productLabel(p))}</span><h3>${esc(p.source?.title||'未命名商品')}</h3>${p.draft?.name?`<p class="wb-russian">${esc(p.draft.name)}</p>`:''}<p class="wb-product-variant">${esc(selectedVariantText(p))}</p><p class="wb-product-count">${p.source?.images?.length||0} 张候选原图 <i>·</i> ${p.imageText?.records?.length||0} 张已有识别记录${p.convertedImages?.length?` <i>·</i> ${p.convertedImages.length} 张转换成品图`:""}</p></div></div>
   ${busy?`<div class="wb-progress"><span class="spinner"></span>${esc(busy.message)}</div>`:''}${issueCount?`<details class="wb-issues"><summary>${issueCount} 项需要处理 · 按阶段查看修复入口</summary><div class="wb-issues-note">这是草稿待补资料，不等于 Ozon 平台报错。修复后需重新检查草稿，不能仅删除提示文字。</div><ul>${problems.map(item=>`<li class="wb-issue"><strong>程序提示</strong><p>${esc(item.raw)}</p></li>`).join('')}${missing.map(item=>`<li class="wb-issue"><strong>${esc(item.stage)}</strong><p class="wb-issue-description">${esc(item.raw)}</p><p class="wb-issue-guidance">${esc(item.hint)}</p>${issueAction(item,p.id)}</li>`).join('')}</ul></details>`:''}
-  <div class="wb-product-actions">${!published?btn('variant',variantChosen?'更改销售规格':'选择销售规格',p.id,variantChosen?'secondary':'primary'):''}${busy?'<button class="button primary" disabled>任务进行中…</button>':main}<button class="button secondary" data-action="view-materials" data-id="${p.id}">查看全部资料</button><button class="row-link" data-action="download-source-package" data-id="${p.id}">下载 ZIP ↓</button></div>
+  <div class="wb-product-actions">${!published?btn('variant',variantChosen?'更改销售规格':'选择销售规格',p.id,variantChosen?'secondary':'primary'):''}${busy?'<button class="button primary" disabled>任务进行中…</button>':main}<button class="button secondary" data-action="view-materials" data-id="${esc(p.id)}">查看全部资料</button><button class="row-link" data-action="download-source-package" data-id="${esc(p.id)}">下载 ZIP ↓</button></div>
+  <div class="wb-product-management">${busy?'<span class="wb-deletion-disabled">任务进行中，暂不可删除</span>':published?btn('product-archive','移出工作区',p.id,'danger-text'):btn('product-delete','删除商品',p.id,'danger-text')}</div>
   <details class="wb-more"><summary>更多操作与高级资料</summary><div class="wb-more-actions">${!published?`${btn('ocr','识别图片文字',p.id)}${btn('handoff','复制 Codex 任务',p.id)}${btn('automatic','自动转换并导回',p.id)}${btn('host','托管转换图片',p.id)}`:''}<button class="button secondary" data-action="edit" data-id="${p.id}">编辑 / 审核</button><button class="button secondary" data-action="listing-context" data-id="${p.id}">采购与适配</button>${p.status==='imported'?`${btn('stock','设置仓库库存',p.id)}${p.stockOperation?.status==='unknown'?btn('stock-reconcile','核对上次库存操作',p.id):''}${btn('status','查询平台状态',p.id)}`:''}</div>${p.publication?`<pre class="wb-json">${esc(JSON.stringify(p.publication.summary,null,2))}</pre>`:''}</details></article>`;
 }
 export function renderActivity(wf={}) {
@@ -160,6 +164,27 @@ export function installWorkbench({api,refresh,getState,getWorkflow,toast,copy,pu
     // Publishing uses the existing validation flow, which owns its busy state.
     if(action==='publish'){publish(id,button).catch(error=>toast(error.message,'error'));return;}
     perform(button,async()=>{
+      if(action==='product-delete'){
+        const product=getState().products.find(p=>p.id===id);
+        if(!product)throw new Error('商品不存在，请刷新重试。');
+        if(['submitted','submitting','imported','unknown'].includes(product.status))throw new Error('该商品已提交或状态待核实，不能删除本机追溯记录。请使用“移出工作区”。');
+        const name=product.source?.title||'未命名商品';
+        if(!confirm(`确定删除 ${productLabel(product)}（${name.slice(0,50)}）的本机商品记录吗？\n\n删除后无法在工作区直接恢复。该操作不访问 Ozon，也不等于清除磁盘上的历史 ZIP 或图片文件。建议先下载 ZIP 备份。`))return;
+        const result=await api(`/api/products/${encodeURIComponent(id)}`,{},'DELETE');
+        await refresh();
+        toast(result.deleted?'本机商品记录已删除；Ozon 未发生变化。':'未能确认删除结果，请刷新检查。',result.deleted?'success':'error');
+        return;
+      }
+      if(action==='product-archive'||action==='product-restore'){
+        const product=getState().products.find(p=>p.id===id);
+        if(!product)throw new Error('商品不存在，请刷新重试。');
+        const hidden=action==='product-archive';
+        if(hidden&&!confirm(`将 ${productLabel(product)} 移出工作区吗？\n\n此操作不会删除 Ozon 线上商品，也不会删除本机商品记录、库存或历史回执。可以在“已移出工作区”中恢复。`))return;
+        const result=await api(`/api/products/${encodeURIComponent(id)}/workspace-visibility`,{hidden});
+        await refresh();
+        toast(result.note|| (hidden?'已移出工作区，可恢复。':'已恢复到工作区。'),'success');
+        return;
+      }
       if(action==='variant'){
         const product=getState().products.find(p=>p.id===id);
         if(!product)throw new Error('商品不存在，请刷新页面。');

@@ -211,10 +211,10 @@ async function refresh(renderNow = true) {
   const workflowResponse = await fetch('/api/workflow', {cache:'no-store',credentials:'same-origin'});
   if (workflowResponse.ok) workflowState = await workflowResponse.json();
   state = {...state, ...data, products:data.products || [], batches:data.batches || [], jobs:data.jobs || [], settings:data.settings || {}};
-  selected = new Set([...selected].filter(id => state.products.some(product => product.id === id)));
+  selected = new Set([...selected].filter(id => state.products.some(product => product.id === id && !product.archivedFromWorkbench)));
   $('#connection').textContent = `本机服务已连接${state.settings.port ? ' · ' + state.settings.port : ''}`;
   $('#connection').classList.remove('failed');
-  $('#nav-count').textContent = state.products.length;
+  $('#nav-count').textContent = state.products.filter(product=>!product.archivedFromWorkbench).length;
   if (renderNow) render();
   return state;
 }
@@ -293,7 +293,7 @@ function renderWorkspace() {
 }
 
 function filteredProducts() {
-    return state.products.filter(product => (filter === 'all' || (filter === 'submitted' ? ['submitted','imported'].includes(product.status) : product.status === filter)) && (!query || `${title(product)} ${product.source?.title || ''} ${productLabel(product)} ${product.id} ${productOffer(product)} ${product.ozonSku || product.ozonReference?.sku || ''} ${product.ozonProductId || product.ozonReference?.product_id || ''} ${procurement(product).search_terms.join(' ')}`.toLowerCase().includes(query.toLowerCase())));
+    return state.products.filter(product => !product.archivedFromWorkbench && (filter === 'all' || (filter === 'submitted' ? ['submitted','imported'].includes(product.status) : product.status === filter)) && (!query || `${title(product)} ${product.source?.title || ''} ${productLabel(product)} ${product.id} ${productOffer(product)} ${product.ozonSku || product.ozonReference?.sku || ''} ${product.ozonProductId || product.ozonReference?.product_id || ''} ${procurement(product).search_terms.join(' ')}`.toLowerCase().includes(query.toLowerCase())));
 }
 
 function renderProductRegion() {
