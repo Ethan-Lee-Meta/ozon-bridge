@@ -703,3 +703,27 @@ test('HTTP + MOCK omit_brand: optional brand omitted, required brand blocks, fin
     }
   }
 });
+
+
+test('HTTP + MOCK omit_brand: validated category evidence survives final submit, with exactly one import', async t => {
+  const context = await fixture(t, {
+    '/v1/description-category/attribute': () => mockResponse({result:META.map(m => m.id===85 ? {...m,is_required:false} : m)}),
+  });
+  const {ids}=await prepared(context);
+  const changed=draft(1);
+  changed.attributes=changed.attributes.filter(a=>a.id!==85);
+  assert.equal((await context.request(`/api/products/${ids[0]}`, {method:'PATCH',body:{draft:changed}})).status,200);
+  const p=(await context.state()).products[0],review=passedReview(p);
+  review.brand={mode:'omit_brand',product_unbranded:false,evidence:'来源商品保留品牌证据，当前类别允许省略品牌属性。',attribute_id:null,dictionary_value_id:null,value:'',dictionary_checked_at:null,dictionary_source:''};
+  assert.equal((await context.request('/api/content-reviews',{method:'POST',body:{schema_version:'1.0',kind:'ozon-content-review',products:[review]}})).status,200);
+  const check=await context.request('/api/ozon/validate',{method:'POST',body:{ids}});
+  assert.ok(check.data.validationToken,check.text);
+  const submit=await context.request('/api/ozon/submit',{method:'POST',body:{ids,validationToken:check.data.validationToken,confirmation:'UPLOAD'}});
+  assert.equal(submit.status,200,submit.text);
+  const imports=context.ozonMock.calls.filter(c=>c.route==='/v3/product/import');
+  assert.equal(imports.length,1,'preflight/submit must make exactly one real import attempt');
+  assert.equal(imports[0].body.items[0].attributes.some(a=>a.id===85),false);
+  const replay=await context.request('/api/ozon/submit',{method:'POST',body:{ids,validationToken:check.data.validationToken,confirmation:'UPLOAD'}});
+  assert.equal(replay.status,409);
+  assert.equal(context.ozonMock.calls.filter(c=>c.route==='/v3/product/import').length,1);
+});

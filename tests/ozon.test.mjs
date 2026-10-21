@@ -349,3 +349,9 @@ test('MOCK: import info preserves per-item statuses and errors without claiming 
   await assert.rejects(getImportInfo(credentials, 0, mocked(payload)), { code: 'INVALID_REQUEST' });
   await assert.rejects(getImportInfo(credentials, 81234, mocked({ result: {} })), { code: 'INVALID_RESPONSE' });
 });
+
+test('draft: more than 15 images produces a Seller API compatibility warning', () => {
+  const input={...draft(),images:Array.from({length:16},(_,i)=>`https://images.vendor.com/photo-${i}.jpg`)};
+  const checked=validateDraft(input,{requiredAttributes:metadata});
+  assert.ok(checked.warnings.some(w=>w.includes('超过15张发布图片')));
+});
