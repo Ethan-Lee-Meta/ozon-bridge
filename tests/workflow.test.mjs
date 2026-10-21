@@ -99,6 +99,9 @@ test('chosen PDD variant persists to source bundle, invalidates old draft and re
   assert.equal(after.id,product.id);
   assert.equal(after.productNo,product.productNo);
   assert.deepEqual(after.source.selected_variant,selected);
+  const repeated=await f.request('/api/capture',{...source,variant_groups:groups});
+  assert.equal(repeated.status,200);
+  assert.deepEqual(repeated.data.product.source.selected_variant,selected,'same-option recapture must preserve the existing user choice');
   assert.equal(after.draft,null);
   assert.notEqual(after.sourceHash,product.sourceHash);
   assert.match(renderProductContent(after,{records:[]}),/颜色：灰色/);
