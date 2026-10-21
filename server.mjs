@@ -300,7 +300,7 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
       if (match && req.method === 'DELETE') {
         await readJson(req);
         json(res, await store.transact(state => {
-          const p = find(state.products, match[1]); if (locked(p) || p.status === 'imported') throw new InputError('存在未核对任务或已导入商品，不能删除本地追溯和导入记录。', 409);
+          const p = find(state.products, match[1]); if (locked(p) || p.status === 'imported' || state.workflowTasks?.some(task => task.product_id === p.id && task.status === 'running')) throw new InputError('存在运行中的任务、未核对回执或已导入 Ozon 的商品，不能删除本机记录。可先处理任务或将其移出工作区。', 409);
           state.products = state.products.filter(item => item.id !== p.id); return { deleted: true };
         })); return;
       }
