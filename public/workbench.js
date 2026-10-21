@@ -5,6 +5,39 @@ const stages={collected:'等待整理 / 转换',converted:'已导入 · 待检�
 const taskTypes={prepare:'下载与整理',ocr:'本机文字识别',codex:'Codex 自动转换','host-images':'图片托管'};
 const taskStates={running:'进行中',needs_attention:'部分完成 · 待处理',completed:'已完成',failed:'未完成',interrupted:'已中断',queued:'等待浏览器',opening:'打开商品页',waiting_user:'需要操作',cancelled:'已取消'};
 function imageUrl(value){try{const u=new URL(value);return ['https:','http:'].includes(u.protocol)?u.href:'';}catch{return '';}}
+export function productLabel(product) {
+  return Number.isSafeInteger(product?.productNo) && product.productNo > 0
+    ? `商品 #${String(product.productNo).padStart(4,'0')}`
+    : `商品 ${String(product?.id||'未知').slice(0,8)}`;
+}
+// Content conversion writes draft.missing_fields: these are pending inputs, not Ozon API errors.
+// Provide corrective navigation without silently deleting a missing-field entry.
+export function classifyMissingField(value) {
+  const raw=String(value||'').trim();
+  const key=raw.split(/[:：]/,1)[0].trim().toLowerCase();
+  const guide={
+    selected_variant:['01 · 规格采集','确认实际购买/发货的颜色、规格和包含物；来源资料一旦修改，旧草稿和审核失效，需按确认的 SKU 重新转换。','edit','编辑来源与规格'],
+    price:['03 · 定价转换','页面展示价不是确认的 SKU 采购成本，更不是 Ozon 售价。核实采购价、店铺币种、汇率及物流/平台费用，再计算草稿售价。','edit','编辑草稿/售价'],
+    description_category_id:['03 · Ozon 类目','连接当前 Ozon 店铺，查询真实类目树并填写 description_category_id；不要猜测 ID。','go-settings','查询 Ozon 类目'],
+    type_id:['03 · Ozon 类目','在已选类目下取得对应 type_id，再检查平台要求的属性。','go-settings','查询商品类型'],
+    category_required_attributes:['04 · 平台发布核验','先连接 Ozon，查询当前类目的必填属性及品牌字典，再填入真实属性值。','go-settings','查询必填属性'],
+    'depth/width/height/weight':['02 · 包装资料','确认所售 SKU 的实际包装长宽高和毛重；本体 40×40×4 cm 不等于包装尺寸。依据允许估算时须记录 parameter_evidence。','edit','编辑包装参数'],
+    images:['04 · 图片托管','将最终俄语图片托管为公开 HTTPS URL，并核对访问结果和真实图片字节。托管后重新审核最终图片。','host','托管图片'],
+    converted_images_public_urls:['04 · 图片托管','与 images 的公开 URL 问题通常相同；同一批最终图片托管并复核后，一并处理这两项。','host','托管图片'],
+    market:['02 · 俄罗斯市场核实','记录俄罗斯市场适用性依据、来源链接及核验时间；保存新的发布上下文会更新来源摘要，旧转换与审核需重新生成。','listing-context','补充市场依据'],
+    brand_omission:['03 · 品牌规则更新','旧稿仍按“省略品牌属性”处理。按当前真实无品牌字典核实实际销售 SKU、包装标识，再更新草稿与内容审核；不能仅删除这个待补项。','edit','更新草稿与审核'],
+    brand:['03 · 品牌审核','核实实际销售 SKU 是否真正无品牌，并匹配当前 Ozon 类目真实的无品牌字典值；未经核实不要申报无品牌。','edit','核对品牌审核'],
+  };
+  let match=guide[key];
+  if(!match && /^depth\s*\/\s*width\s*\/\s*height\s*\/\s*weight$/.test(key)) match=guide['depth/width/height/weight'];
+  if(!match) return {raw,key,stage:'待检查',hint:'查看当前草稿和原始资料，确认实际缺少什么；解决后重新审核草稿。',action:'edit',actionLabel:'打开商品编辑'};
+  return {raw,key,stage:match[0],hint:match[1],action:match[2],actionLabel:match[3]};
+}
+function issueAction(item,id) {
+  const isWorkflow=item.action==='host';
+  return `<button type="button" class="row-link" ${isWorkflow?'data-wf-action':'data-action'}="${esc(item.action)}" ${isWorkflow?'data-id':item.action==='go-settings'?'data-issue-for':'data-id'}="${esc(id)}">${esc(item.actionLabel)} ↗</button>`;
+}
+
 
 export function renderCaptureStatus(wf={}) {
   const jobs=wf.captures||[];
@@ -45,10 +78,12 @@ function productCard(p,wf){
   const cached=p.imageText?.records?.find(r=>r.source_url===p.source?.images?.[0]);
   const converted=p.convertedImages?.[0];
   const image=converted?`/api/products/${p.id}/materials-image/${converted.sha256}`:cached?`/api/products/${p.id}/materials-image/${cached.image_sha256}`:imageUrl(p.source?.images?.[0]);
-  const issues=[...(p.errors||[]),...(p.draft?.missing_fields||[]).map(s=>`待补：${s}`)];
+  const problems=(p.errors||[]).map(message=>({kind:'error',raw:typeof message==='string'?message:JSON.stringify(message)}));
+  const missing=(p.draft?.missing_fields||[]).map(message=>({kind:'missing',...classifyMissingField(message)}));
+  const issueCount=problems.length+missing.length;
   const phase=p.publication?.summary?.stage==='on_sale'?'平台已核验可售':stages[p.status]||'待处理';
-  return `<article class="wb-product"><div class="wb-product-top"><div class="wb-cover">${image?`<img src="${esc(image)}" alt="${converted?'俄语转换图预览':'商品原图'}" loading="lazy" referrerpolicy="no-referrer">`:'<span>暂无图片</span>'}</div><div class="wb-product-intro"><span class="wb-badge ${p.sample?'sample':''}">${p.sample?'示例 · 不会真实发布':esc(phase)}</span><h3>${esc(p.source?.title||'未命名商品')}</h3>${p.draft?.name?`<p class="wb-russian">${esc(p.draft.name)}</p>`:''}<p class="wb-product-count">${p.source?.images?.length||0} 张候选原图 <i>·</i> ${p.imageText?.records?.length||0} 张已有识别记录${p.convertedImages?.length?` <i>·</i> ${p.convertedImages.length} 张转换成品图`:""}</p></div></div>
-  ${busy?`<div class="wb-progress"><span class="spinner"></span>${esc(busy.message)}</div>`:''}${issues.length?`<details class="wb-issues"><summary>${issues.length} 项需要处理</summary><ul>${issues.map(s=>`<li>${esc(s)}</li>`).join('')}</ul></details>`:''}
+  return `<article class="wb-product"><div class="wb-product-top"><div class="wb-cover">${image?`<img src="${esc(image)}" alt="${converted?'俄语转换图预览':'商品原图'}" loading="lazy" referrerpolicy="no-referrer">`:'<span>暂无图片</span>'}</div><div class="wb-product-intro"><span class="wb-badge ${p.sample?'sample':''}">${p.sample?'示例 · 不会真实发布':esc(phase)}</span><span class="wb-product-number">${esc(productLabel(p))}</span><h3>${esc(p.source?.title||'未命名商品')}</h3>${p.draft?.name?`<p class="wb-russian">${esc(p.draft.name)}</p>`:''}<p class="wb-product-count">${p.source?.images?.length||0} 张候选原图 <i>·</i> ${p.imageText?.records?.length||0} 张已有识别记录${p.convertedImages?.length?` <i>·</i> ${p.convertedImages.length} 张转换成品图`:""}</p></div></div>
+  ${busy?`<div class="wb-progress"><span class="spinner"></span>${esc(busy.message)}</div>`:''}${issueCount?`<details class="wb-issues"><summary>${issueCount} 项需要处理 · 按阶段查看修复入口</summary><div class="wb-issues-note">这是草稿待补资料，不等于 Ozon 平台报错。修复后需重新检查草稿，不能仅删除提示文字。</div><ul>${problems.map(item=>`<li class="wb-issue"><strong>程序提示</strong><p>${esc(item.raw)}</p></li>`).join('')}${missing.map(item=>`<li class="wb-issue"><strong>${esc(item.stage)}</strong><p class="wb-issue-description">${esc(item.raw)}</p><p class="wb-issue-guidance">${esc(item.hint)}</p>${issueAction(item,p.id)}</li>`).join('')}</ul></details>`:''}
   <div class="wb-product-actions">${busy?'<button class="button primary" disabled>任务进行中…</button>':main}<button class="button secondary" data-action="view-materials" data-id="${p.id}">查看全部资料</button><button class="row-link" data-action="download-source-package" data-id="${p.id}">下载 ZIP ↓</button></div>
   <details class="wb-more"><summary>更多操作与高级资料</summary><div class="wb-more-actions">${!published?`${btn('ocr','识别图片文字',p.id)}${btn('handoff','复制 Codex 任务',p.id)}${btn('automatic','自动转换并导回',p.id)}${btn('host','托管转换图片',p.id)}`:''}<button class="button secondary" data-action="edit" data-id="${p.id}">编辑 / 审核</button><button class="button secondary" data-action="listing-context" data-id="${p.id}">采购与适配</button>${p.status==='imported'?`${btn('stock','设置仓库库存',p.id)}${p.stockOperation?.status==='unknown'?btn('stock-reconcile','核对上次库存操作',p.id):''}${btn('status','查询平台状态',p.id)}`:''}</div>${p.publication?`<pre class="wb-json">${esc(JSON.stringify(p.publication.summary,null,2))}</pre>`:''}</details></article>`;
 }

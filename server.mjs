@@ -66,7 +66,8 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
       existing.revision++; existing.updatedAt = now();
       return { product: existing, updated: true };
     }
-    const product = { id: randomUUID(), source, sourceHash: hash, draft: null, status: 'collected', sample, errors: [], taskId: null, revision: 1, createdAt: now(), updatedAt: now() };
+    const productNo = state.settings.nextProductNo++;
+    const product = { id: randomUUID(), productNo, source, sourceHash: hash, draft: null, status: 'collected', sample, errors: [], taskId: null, revision: 1, createdAt: now(), updatedAt: now() };
     state.products.unshift(product);
     return { product };
   }
