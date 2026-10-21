@@ -68,7 +68,7 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
       if (existing.sourceHash === hash) return { product: existing, duplicate: true };
       if (existing.status === 'imported') throw new InputError('该商品已导入 Ozon；来源变更不能重置已导入状态或触发重新发布。', 409);
       if (locked(existing)) throw new InputError('该商品已有待核对的 Ozon 任务，请先核对任务状态后再更新来源资料。', 409);
-      existing.source = source; existing.sourceHash = hash; existing.draft = null; existing.contentReview = null; existing.imageText = null; existing.imageTextHash = null; existing.status = 'collected'; existing.errors = [];
+      existing.source = source; existing.sourceHash = hash; existing.draft = null; existing.contentReview = null; existing.convertedImages = []; existing.imageText = null; existing.imageTextHash = null; existing.status = 'collected'; existing.errors = [];
       existing.revision++; existing.updatedAt = now();
       return { product: existing, updated: true };
     }
@@ -292,7 +292,7 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
         const data = await readJson(req);
         json(res, await store.transact(state => {
           const p = find(state.products, match[1]); if (locked(p) || p.status === 'imported') throw new InputError('商品正在导入、结果不确定或已导入；不能修改资料以重新发布。', 409);
-          if ('source' in data) { const source = normalizeSource(data.source); const hash = effectiveSourceHash(source, p.supplemental, p.listingContext); if (hash !== p.sourceHash) { p.source = source; p.sourceHash = hash; p.draft = null; p.contentReview = null; p.imageText = null; p.imageTextHash = null; p.status = 'collected'; } }
+          if ('source' in data) { const source = normalizeSource(data.source); const hash = effectiveSourceHash(source, p.supplemental, p.listingContext); if (hash !== p.sourceHash) { p.source = source; p.sourceHash = hash; p.draft = null; p.contentReview = null; p.convertedImages = []; p.imageText = null; p.imageTextHash = null; p.status = 'collected'; } }
           if ('draft' in data) { p.draft = checkDraftShape(data.draft); p.contentReview = null; p.status = 'converted'; }
           p.revision++; p.updatedAt = now(); p.errors = []; return { product: p };
         })); return;
