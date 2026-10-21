@@ -66,3 +66,61 @@ test('existing product numbers are preserved during migration; new numbers do no
   assert.equal(store.state.products[0].productNo,8);
   assert.ok(store.state.settings.nextProductNo>Math.max(...numbers));
 });
+
+test('workspace archive and restore preserve imported Ozon records, status, number and revision',async t=>{
+  const directory=await temp(t),app=await createApp({directory,port:0});
+  await app.listen();t.after(async()=>app.close());
+  const base=`http://127.0.0.1:${app.port}`;
+  const token=(await (await fetch(base+'/api/state')).json()).csrfToken;
+  async function request(route,method='GET',payload){
+    const response=await fetch(base+route,{method,headers:method==='GET'?{}:{'Content-Type':'application/json','X-App-Token':token},...(method==='GET'?{}:{body:JSON.stringify(payload||{})})});
+    const data=await response.json();return {status:response.status,data};
+  }
+  const source={url:'https://mobile.yangkeduo.com/goods.html?goods_id=123',title:'坐垫测试',images:['https://img.pddpic.com/product/seat.png'],specs:[],price:'12.8'};
+  const first=await request('/api/capture','POST',source);
+  assert.equal(first.status,200);
+  const id=first.data.product.id;
+  await app.store.transact(state=>{
+    const product=state.products.find(p=>p.id===id);
+    product.status='imported';
+    product.ozonProductId=54321;
+    product.ozonSku='987654321';
+    product.taskId='platform-task';
+  });
+  const before=structuredClone(app.store.state.products.find(p=>p.id===id));
+  const deletion=await request(`/api/products/${id}`,'DELETE',{});
+  assert.equal(deletion.status,409);
+  const archive=await request(`/api/products/${id}/workspace-visibility`,'POST',{hidden:true});
+  assert.equal(archive.status,200,JSON.stringify(archive.data));
+  assert.equal(archive.data.hidden,true);
+  const hidden=app.store.state.products.find(p=>p.id===id);
+  assert.equal(hidden.archivedFromWorkbench,true);
+  for(const key of ['id','productNo','sourceHash','status','ozonProductId','ozonSku','taskId','revision']) assert.deepEqual(hidden[key],before[key],key);
+  const persisted=JSON.parse(await readFile(path.join(directory,'store.json'),'utf8'));
+  assert.equal(persisted.products.find(p=>p.id===id).archivedFromWorkbench,true);
+  const unchanged=await request(`/api/products/${id}/workspace-visibility`,'POST',{hidden:'true'});
+  assert.equal(unchanged.status,400);
+  assert.equal(app.store.state.products.find(p=>p.id===id).archivedFromWorkbench,true);
+  const restored=await request(`/api/products/${id}/workspace-visibility`,'POST',{hidden:false});
+  assert.equal(restored.status,200);
+  assert.equal(app.store.state.products.find(p=>p.id===id).archivedFromWorkbench,false);
+  assert.equal(app.store.state.products.find(p=>p.id===id).ozonProductId,54321);
+  const reloaded=await new Store(directory).init();
+  assert.equal(reloaded.state.products.find(p=>p.id===id).productNo,before.productNo);
+  assert.equal(reloaded.state.products.find(p=>p.id===id).archivedFromWorkbench,false);
+});
+
+test('running local conversion is protected from irreversible product deletion',async t=>{
+  const directory=await temp(t),app=await createApp({directory,port:0});
+  await app.listen();t.after(async()=>app.close());
+  const base=`http://127.0.0.1:${app.port}`;
+  const init=await (await fetch(base+'/api/state')).json(),token=init.csrfToken;
+  const headers={'Content-Type':'application/json','X-App-Token':token};
+  const source={url:'https://mobile.yangkeduo.com/goods.html?goods_id=999',title:'工作中',images:[],specs:[],price:''};
+  const created=await (await fetch(base+'/api/capture',{method:'POST',headers,body:JSON.stringify(source)})).json();
+  const id=created.product.id;
+  await app.store.transact(s=>s.workflowTasks.push({id:'active-task',product_id:id,status:'running',created_at:new Date().toISOString()}));
+  const response=await fetch(base+`/api/products/${id}`,{method:'DELETE',headers,body:'{}'});
+  assert.equal(response.status,409);
+  assert.ok(app.store.state.products.some(p=>p.id===id));
+});
