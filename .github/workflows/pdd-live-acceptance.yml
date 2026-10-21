@@ -1,0 +1,48 @@
+name: One-off PDD URL live acceptance probe
+
+on:
+  push:
+    branches: ["codex/pdd-live-acceptance-20261021"]
+
+permissions:
+  contents: read
+
+jobs:
+  live-probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Exact input URL recognized by collector and navigation identity
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import {isSupportedProductUrl} from './lib/capture.mjs';
+          import {checkCaptureNavigation} from './lib/capture-job.mjs';
+          const url='https://mobile.yangkeduo.com/goods1.html?ps=EyNivHd4GD';
+          assert.equal(isSupportedProductUrl(url),true);
+          assert.equal(checkCaptureNavigation(url,url,{}).identity_method,'share_token');
+          assert.equal(isSupportedProductUrl('https://mobile.yangkeduo.com/goods1.html?ps=another-token'),true);
+          console.log('LOCAL_LINK_CHECK_PASS: goods1.html, ps-only share token, navigation binding');
+          NODE
+      - name: Attempt real anonymous HTTPS GET and inspect actual response
+        run: |
+          node --input-type=module <<'NODE'
+          const url='https://mobile.yangkeduo.com/goods1.html?ps=EyNivHd4GD';
+          try {
+            const r=await fetch(url,{redirect:'follow',signal:AbortSignal.timeout(22000),headers:{'User-Agent':'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36','Accept':'text/html,application/xhtml+xml'}});
+            const final=new URL(r.url),body=(await r.text()).slice(0,2000000);
+            const title=(body.match(/<title[^>]*>([\s\S]*?)<\/title>/i)||[])[1]||'';
+            const login=(/login|passport|verify|captcha|challenge/i.test(final.pathname)||/请完成验证|安全验证|登录后查看|滑块验证/i.test(body));
+            const productHints=/(?:goods_id|goodsName|goods_name|商品详情|sku|拼单|商品参数)/i.test(body);
+            console.log('PDD_HTTP_RESULT '+JSON.stringify({status:r.status,statusText:r.statusText,finalUrl:r.url,contentType:r.headers.get('content-type'),htmlLength:body.length,title:title.trim().slice(0,180),hasProductMarkers:productHints,possibleLoginOrCaptcha:login}));
+            if(!r.ok||login||!productHints) {console.error('REAL_PRODUCT_PAGE_NOT_CONFIRMED: anonymous HTTP response did not establish loaded product details');process.exitCode=1;}
+            else console.log('ANONYMOUS_HTML_HAS_PRODUCT_MARKERS (not proof of browser-rendered product details)');
+          }catch(e){
+            console.error('PDD_NETWORK_FAILURE '+JSON.stringify({name:e.name,message:e.message,cause:e.cause?.code||e.cause?.message||null}));
+            process.exitCode=1;
+          }
+          NODE
