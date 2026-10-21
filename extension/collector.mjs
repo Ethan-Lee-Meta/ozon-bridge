@@ -128,7 +128,7 @@ export function collectProductPage() {
         const controls = [...wrapper.querySelectorAll('button, [role="radio"], [role="option"], [data-sku-id], li')].slice(0, 100);
         // PDD may have a single 'Confirm' button plus plain div/span option
         // chips, so always examine leaf chips instead of requiring zero buttons.
-        for (const row of [...wrapper.children].slice(0, 12)) {
+        for (const row of [...(wrapper.children || [])].slice(0, 12)) {
           if (row === heading || row.contains?.(heading) || !row.querySelectorAll) continue;
           controls.push(...[...row.querySelectorAll('span,div')].filter(node => !node.childElementCount).slice(0, 50));
         }
