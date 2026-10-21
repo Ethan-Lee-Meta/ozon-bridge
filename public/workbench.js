@@ -7,7 +7,8 @@ const taskStates={running:'进行中',needs_attention:'部分完成 · 待处理
 function imageUrl(value){try{const u=new URL(value);return ['https:','http:'].includes(u.protocol)?u.href:'';}catch{return '';}}
 
 export function renderCaptureStatus(wf={}) {
-  const job=(wf.captures||[])[0];
+  const jobs=wf.captures||[];
+  const job=jobs.find(item=>['queued','opening','waiting_user'].includes(item.status))||jobs[0];
   if(!job)return '<div id="wb-capture-status"></div>';
   const active=['queued','opening','waiting_user'].includes(job.status);
   const connected=Boolean(wf.extension?.connected);
@@ -15,7 +16,7 @@ export function renderCaptureStatus(wf={}) {
     ? `<div class="wb-capture-help-actions"><a class="button secondary small" href="${esc(job.url)}" target="_blank" rel="noopener noreferrer">手动打开商品页 ↗</a>${btn('capture-retry','重新领取',job.id)}${btn('capture-cancel','取消任务',job.id)}</div>`
     : '';
   const guidance=job.status==='queued'
-    ? connected?'插件正在轮询领取任务，通常需要约30秒；新标签页会在安装并配对该插件的浏览器里打开，可能不是当前工作台所在的浏览器。若未打开，请检查扩展。':'当前未检测到已配对扩展。请重新加载扩展、保存配对码，再打开扩展图标触发领取。'
+    ? connected?'插件正在轮询领取任务，通常需要约30秒；新标签页会在安装并配对该插件的浏览器里打开。若自行手动采集并发送成功，请取消尚未领取的自动任务，避免随后重复弹出标签页。':'当前未检测到已配对扩展。请重新加载扩展、保存配对码，再打开扩展图标触发领取。'
     : job.status==='opening'?'插件已领取任务。如果未弹出商品页，请手动打开链接并点击扩展采集；也可以点击“重新领取”。'
     : job.status==='waiting_user'?'请在商品页完成登录及规格选择，然后点击扩展的“采集当前商品页”→“发送到本机工作台”。'
     : job.status==='completed'?'商品已保存到工作台；如商品卡片尚未出现，请点“刷新”。'
