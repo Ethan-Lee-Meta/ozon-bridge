@@ -9,6 +9,7 @@ import { recognizeImages } from '../lib/local-ocr.mjs';
 import { blankDraft } from '../lib/formats.mjs';
 import { pendingContentReview, textPolicyFindings } from '../lib/content-policy.mjs';
 import { publicationSummary } from '../lib/publication.mjs';
+import { isResolvedHostingMissingField } from '../lib/workflow.mjs';
 import { validateMediaConfig, publicMediaConfig, uploadMedia } from '../lib/media-host.mjs';
 
 const png=Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489','hex');
@@ -129,6 +130,22 @@ test('S3 upload signs bytes, verifies actual public content, redacts settings an
   const output=await uploadMedia({config,productId:'test-product',asset:{bytes:png,sha256:sha,extension:'png'}},options);
   assert.equal(output.sha256,sha);assert.match(requests[0].init.headers.Authorization,/AWS4-HMAC-SHA256 Credential=example-access\/20261018\/auto\/s3\/aws4_request/);assert.deepEqual(requests[0].init.body,png);assert.ok(output.url.startsWith(config.public_base+'/test-product/'));
   await assert.rejects(uploadMedia({config,productId:'test-product',asset:{bytes:png,sha256:sha,extension:'png'}},{...options,fetchImpl:async(_url,init={})=>init.method==='PUT'?new Response(''):new Response(Buffer.from('different'),{headers:{'content-type':'image/png'}})}),/变化/);
+});
+
+
+test('verified image hosting removes two redundant URL placeholders but preserves unrelated review findings',()=>{
+  const pending=[
+    'images：3张本机成品待公开托管及最终URL字节复核',
+    'converted_images_public_urls',
+    'selected_variant：灰色规格尚未核实',
+    'images：仍缺少说明书图片且尚未视觉审核',
+    'brand_omission：需要真实无品牌核实',
+  ];
+  const remaining=pending.filter(x=>!isResolvedHostingMissingField(x));
+  assert.equal(remaining.length,3);
+  assert.ok(remaining.some(x=>x.startsWith('selected_variant')));
+  assert.ok(remaining.some(x=>x.startsWith('images：仍缺少')));
+  assert.ok(remaining.some(x=>x.startsWith('brand_omission')));
 });
 
 test('publication status cannot infer sale from import acceptance or unknown stocks; policy rejects support and returns',()=>{
