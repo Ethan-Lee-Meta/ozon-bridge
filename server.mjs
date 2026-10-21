@@ -18,7 +18,7 @@ import { buildSourceBundle, parseConversionBundle, conversionBundleSchema } from
 import { createZip } from './lib/zip.mjs';
 import { createWorkflow } from './lib/workflow.mjs';
 import { getPublication, updateStock } from './lib/publication.mjs';
-import { normalizeVariantPlan } from './lib/variant-plan.mjs';
+import { normalizeVariantPlan, validateOzonVariantGroup } from './lib/variant-plan.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const sha = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -65,6 +65,7 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
       source = { ...source, selected_variant: structuredClone(existing.source.selected_variant) };
     }
     const hash = effectiveSourceHash(source, existing?.supplemental, existing?.listingContext);
+    if(existing?.variantSourceOnly && existing.sourceHash!==hash && state.products.some(p=>p.variantParentId===existing.id))throw new InputError('原货源已经拆分为多个 SKU，不能直接覆盖采集资料。请另建货源或先处理子商品。',409);
     if (existing) {
       if (existing.sourceHash === hash) return { product: existing, duplicate: true };
       if (existing.status === 'imported') throw new InputError('该商品已导入 Ozon；来源变更不能重置已导入状态或触发重新发布。', 409);
@@ -178,6 +179,10 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
           checked.errors.push(...previousErrors);
         } catch (error) { checked.errors.push(`无法读取实时类目属性：${error.message}`); }
       } else checked.errors.push('尚未连接 Ozon，无法校验实时类目必填属性。可先完成本地内容转换。');
+      if(product.source?.ozon_variant){
+        const siblings=store.state.products.filter(p=>p.variantParentId===product.variantParentId);
+        checked.errors.push(...validateOzonVariantGroup(product,siblings,ids,liveAttributes));
+      }
       const content = validateContentReview(product.contentReview, product, { attributes: liveAttributes });
       checked.errors.push(...content.errors);
       if (content.valid && liveAttributes) {
@@ -294,6 +299,7 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
         const data = await readJson(req);
         json(res, await store.transact(state => {
           const p = find(state.products, match[1]); if (locked(p) || p.status === 'imported') throw new InputError('商品正在导入、结果不确定或已导入；不能修改资料以重新发布。', 409);
+          if ('source' in data && p.variantSourceOnly && state.products.some(child=>child.variantParentId===p.id)) throw new InputError('多规格母商品已有子商品，不能直接覆盖采集资料；请另建货源或先处理子商品。',409);
           if ('source' in data) { const source = normalizeSource(data.source); const hash = effectiveSourceHash(source, p.supplemental, p.listingContext); if (hash !== p.sourceHash) { p.source = source; p.sourceHash = hash; p.draft = null; p.contentReview = null; p.convertedImages = []; p.imageText = null; p.imageTextHash = null; p.status = 'collected'; } }
           if ('draft' in data) { p.draft = checkDraftShape(data.draft); p.contentReview = null; p.status = 'converted'; }
           p.revision++; p.updatedAt = now(); p.errors = []; return { product: p };
@@ -302,7 +308,7 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
       if (match && req.method === 'DELETE') {
         await readJson(req);
         json(res, await store.transact(state => {
-          const p = find(state.products, match[1]); if (locked(p) || p.status === 'imported' || state.workflowTasks?.some(task => task.product_id === p.id && task.status === 'running')) throw new InputError('存在运行中的任务、未核对回执或已导入 Ozon 的商品，不能删除本机记录。可先处理任务或将其移出工作区。', 409);
+          const p = find(state.products, match[1]); if(state.products.some(child=>child.variantParentId===p.id))throw new InputError('货源下仍有销售变体，先处理子商品，不能删除母商品追溯。',409); if (locked(p) || p.status === 'imported' || state.workflowTasks?.some(task => task.product_id === p.id && task.status === 'running')) throw new InputError('存在运行中的任务、未核对回执或已导入 Ozon 的商品，不能删除本机记录。可先处理任务或将其移出工作区。', 409);
           state.products = state.products.filter(item => item.id !== p.id); return { deleted: true };
         })); return;
       }
