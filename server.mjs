@@ -298,7 +298,7 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
       if (match && req.method === 'PATCH') {
         const data = await readJson(req);
         json(res, await store.transact(state => {
-          const p = find(state.products, match[1]); if (locked(p) || p.status === 'imported') throw new InputError('商品正在导入、结果不确定或已导入；不能修改资料以重新发布。', 409);
+          const p = find(state.products, match[1]); if (p.variantSourceOnly && 'draft' in data) throw new InputError('多规格货源母商品不应保存发布草稿，请编辑选定的销售 SKU 子商品。',409); if (locked(p) || p.status === 'imported') throw new InputError('商品正在导入、结果不确定或已导入；不能修改资料以重新发布。', 409);
           if ('source' in data && p.variantSourceOnly && state.products.some(child=>child.variantParentId===p.id)) throw new InputError('多规格母商品已有子商品，不能直接覆盖采集资料；请另建货源或先处理子商品。',409);
           if ('source' in data) { const source = normalizeSource(data.source); const hash = effectiveSourceHash(source, p.supplemental, p.listingContext); if (hash !== p.sourceHash) { p.source = source; p.sourceHash = hash; p.draft = null; p.contentReview = null; p.convertedImages = []; p.imageText = null; p.imageTextHash = null; p.status = 'collected'; } }
           if ('draft' in data) { p.draft = checkDraftShape(data.draft); p.contentReview = null; p.status = 'converted'; }
