@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { renderCaptureStatus, renderWorkbench, renderActivity, productLabel, classifyMissingField, renderVariantPicker } from '../public/workbench.js';
+import { renderCaptureStatus, renderWorkbench, renderActivity, productLabel, classifyMissingField, renderVariantPicker, renderMultiVariantPicker, combinationsOf } from '../public/workbench.js';
 
 const url='https://mobile.yangkeduo.com/goods1.html?ps=EyNivHd4GD';
 const capture=(status,message='等待采集')=>({id:'test-job',url,status,message,created_at:'2026-10-21T00:00:00Z',updated_at:'2026-10-21T00:00:00Z'});
@@ -120,7 +120,7 @@ test('selected variants appear in product card summary',()=>{
   const p={id:'sku-set',productNo:12,status:'converted',source:{title:'坐垫',images:[],variant_groups:[{name:'颜色',values:[{label:'灰色'}]},{name:'套餐',values:[{label:'单个装'}]}],selected_variant:[{name:'颜色',value:'灰色'},{name:'套餐',value:'单个装'}]},draft:{images:[],missing_fields:[]}};
   const html=renderWorkbench({products:[p]},{});
   assert.match(html,/颜色：灰色 \/ 套餐：单个装/);
-  assert.match(html,/更改销售规格/);
+  assert.match(html,/选择多个销售规格/);
 });
 
 test('all product cards have safe local remove actions and published items are recoverably archived',()=>{
@@ -167,4 +167,39 @@ test('a running workflow task disables deletion of its product card',()=>{
   const html=renderWorkbench({products:[product]},{tasks:[{id:'x',product_id:'busy-uuid',status:'running',message:'测试中'}]});
   assert.match(html,/任务进行中，暂不可删除/);
   assert.doesNotMatch(html,/data-wf-action="product-delete" data-id="busy-uuid"/);
+});
+
+test('multi-select SKU UI supports distinct capacities and editable Ozon values without gift tokens',()=>{
+ const product={id:'flask',productNo:22,source:{title:'户外酒壶',variant_groups:[{name:'容量/赠品',values:[{label:'250ml+送漏斗',image:'https://img.pddpic.com/250.jpg'},{label:'500ml+送酒杯'},{label:'1000ml+送礼盒'}]}]}};
+ const selections={ '容量/赠品':['250ml+送漏斗','500ml+送酒杯','1000ml+送礼盒'] };
+ const html=renderMultiVariantPicker(product,{selected:selections,axis:'volume',axisLabel:'容量'});
+ assert.match(html,/data-wf-action="variant-multi-choice"/);
+ assert.match(html,/500 ml/);
+ assert.match(html,/1000 ml/);
+ assert.match(html,/250 ml/);
+ assert.match(html,/送礼盒/);
+ assert.match(html,/data-wf-variant-include="2"/);
+ assert.match(html,/data-wf-rule-notes/);
+ assert.match(html,/data-wf-action="variant-multi-save"/);
+ const combos=combinationsOf(selections,product.source.variant_groups);
+ assert.equal(combos.length,3);
+ assert.equal(combos[0][0].value,'250ml+送漏斗');
+});
+test('multi-dimensional PDD combinations are never automatically confirmed without explicit row checks',()=>{
+ const product={id:'flask-two',source:{variant_groups:[{name:'容量',values:[{label:'250ml'},{label:'500ml'}]},{name:'颜色',values:[{label:'黑色'},{label:'银色'}]}]}};
+ const html=renderMultiVariantPicker(product,{selected:{容量:['250ml','500ml'],颜色:['黑色','银色']}});
+ assert.equal((html.match(/data-wf-variant-include=/g)||[]).length,4);
+ assert.doesNotMatch(html,/data-wf-variant-include="0" checked/);
+ assert.equal(combinationsOf({容量:['250ml','500ml'],颜色:['黑色','银色']},product.source.variant_groups).length,4);
+ assert.equal(combinationsOf({容量:['250ml','500ml'],颜色:[]},product.source.variant_groups).length,0);
+});
+test('variant source card never offers a publish button and children show their Ozon display dimension',()=>{
+ const base={id:'parent',productNo:24,variantSourceOnly:true,status:'converted',source:{title:'酒壶',images:[],variant_groups:[{name:'型号',values:[{label:'250ml'},{label:'500ml'}]}]},draft:{missing_fields:[],images:[]}};
+ const child={id:'child',productNo:25,variantParentId:'parent',status:'collected',source:{title:'酒壶',images:[],selected_variant:[{name:'型号',value:'500ml'}],ozon_variant:{axis:'volume',axis_label:'容量',value:'500 ml',family_key:'PDD-A',notes:''}},errors:[]};
+ const html=renderWorkbench({products:[base,child]},{});
+ assert.match(html,/货源母商品（不发布）/);
+ assert.match(html,/Ozon 容量：500 ml/);
+ assert.match(html,/添加更多销售规格/);
+ assert.doesNotMatch(html,/data-wf-action="variant" data-id="child"/);
+ assert.equal((html.match(/data-wf-action="publish"/g)||[]).length,0);
 });
