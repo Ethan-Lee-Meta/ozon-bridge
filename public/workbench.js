@@ -1,0 +1,114 @@
+const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const time=value=>value?new Date(value).toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
+const btn=(action,label,id='',kind='secondary')=>`<button type="button" class="button ${kind}" data-wf-action="${action}" data-id="${esc(id)}">${label}</button>`;
+const stages={collected:'等待整理 / 转换',converted:'已导入 · 待检查',submitted:'已提交 · 等待回执',submitting:'正在提交',imported:'已导入 Ozon · 待核验',error:'需要处理',unknown:'结果待确认'};
+const taskTypes={prepare:'下载与整理',ocr:'本机文字识别',codex:'Codex 自动转换','host-images':'图片托管'};
+const taskStates={running:'进行中',needs_attention:'部分完成 · 待处理',completed:'已完成',failed:'未完成',interrupted:'已中断',queued:'等待浏览器',opening:'打开商品页',waiting_user:'需要操作',cancelled:'已取消'};
+function imageUrl(value){try{const u=new URL(value);return ['https:','http:'].includes(u.protocol)?u.href:'';}catch{return '';}}
+
+export function renderWorkbench(state,wf={}) {
+  const products=state.products||[],connection=wf.extension?.connected;
+  return `<section class="wb-hero">
+    <div><div class="wb-eyebrow">PRODUCT BRIDGE / 商品桥 2.0</div><h1>从一个链接，<br>到一件准备好的商品。</h1><p>采集、整理、俄语创作和发布，每一步都看得见。</p></div>
+    <div class="wb-hero-note"><span>拼多多</span><b>→</b><span>Codex</span><b>→</b><span>Ozon</span><small>原始资料保留本机 · 手动与自动共用流程</small></div>
+  </section>
+  <section class="wb-capture"><form data-wf-form="capture"><label for="wb-link">01 / 粘贴商品链接</label><div class="wb-link-row"><input id="wb-link" name="url" type="url" required placeholder="https://mobile.yangkeduo.com/goods.html?goods_id=…" autocomplete="off"> <button class="button primary" type="submit">获取商品资料 <span>↗</span></button></div></form><div class="wb-capture-footer"><span class="wb-connection ${connection?'online':''}">${connection?'采集浏览器已连接':'采集浏览器待连接 · 连接后约30秒内领取任务'}</span><div><button class="row-link" data-action="go-settings">连接插件</button><button class="row-link" data-action="manual">手动录入</button><button class="row-link" data-action="import-source">导入资料</button></div></div></section>
+  <aside class="wb-rules"><strong>发布内容清理规则</strong><p>文字和图片均去掉：<b>商品自身品牌、店名及商家信息、客服与联系方式、发货时效、退货及售后宣传。</b>配件可保留有依据的兼容品牌 / 型号。原始资料保留用于核对。</p><button class="row-link" data-view="rules">查看完整规则 ↗</button></aside>
+  <ol class="wb-steps"><li><span>01</span><b>获取资料</b><small>正常浏览器采集</small></li><li><span>02</span><b>查看与下载</b><small>原图 + 文字 + OCR</small></li><li><span>03</span><b>交给 Codex</b><small>俄语图文与场景图</small></li><li><span>04</span><b>导入并发布</b><small>检查后上架，核对结果</small></li></ol>
+  <section class="wb-products"><div class="wb-section-title"><div><h2>商品工作区 <span>${products.length}</span></h2><p>选择下一步。高级资料随时可以展开修改。</p></div><button type="button" class="button primary wb-upload" data-wf-action="choose-import">导入转换结果</button><input id="wb-file-upload" type="file" data-wf-upload accept=".json,application/json" hidden></div>
+  ${products.length?`<div class="wb-product-grid">${products.map(p=>productCard(p,wf)).join('')}</div>`:`<div class="wb-empty"><span>↗</span><h3>第一件商品，从上面的链接开始。</h3><p>登录拼多多的浏览器采集图片与描述，软件会整理到同一个资料包。</p><button class="button secondary" data-action="demo">用示例了解流程</button></div>`}</section>
+  ${renderActivity(wf)}
+  <div class="wb-bottom-note">软件下载、打包、上传和本机 OCR 不调用模型；Codex 阅读、检查、转换和生成图片会消耗用量。</div>`;
+}
+function productCard(p,wf){
+  const busy=wf.tasks?.find(t=>t.product_id===p.id&&t.status==='running');
+  const published=['submitted','submitting','imported','unknown'].includes(p.status);
+  const main=p.status==='imported'?btn('status','核验可售状态',p.id,'primary'):published?btn('status','查看平台状态',p.id,'primary'):p.draft?btn('publish','检查并上架',p.id,'primary'):p.imageText?.records?.length?btn('handoff','交给 Codex 转换',p.id,'primary'):btn('prepare','下载并整理资料',p.id,'primary');
+  const cached=p.imageText?.records?.find(r=>r.source_url===p.source?.images?.[0]);
+  const converted=p.convertedImages?.[0];
+  const image=converted?`/api/products/${p.id}/materials-image/${converted.sha256}`:cached?`/api/products/${p.id}/materials-image/${cached.image_sha256}`:imageUrl(p.source?.images?.[0]);
+  const issues=[...(p.errors||[]),...(p.draft?.missing_fields||[]).map(s=>`待补：${s}`)];
+  const phase=p.publication?.summary?.stage==='on_sale'?'平台已核验可售':stages[p.status]||'待处理';
+  return `<article class="wb-product"><div class="wb-product-top"><div class="wb-cover">${image?`<img src="${esc(image)}" alt="${converted?'俄语转换图预览':'商品原图'}" loading="lazy" referrerpolicy="no-referrer">`:'<span>暂无图片</span>'}</div><div class="wb-product-intro"><span class="wb-badge ${p.sample?'sample':''}">${p.sample?'示例 · 不会真实发布':esc(phase)}</span><h3>${esc(p.source?.title||'未命名商品')}</h3>${p.draft?.name?`<p class="wb-russian">${esc(p.draft.name)}</p>`:''}<p class="wb-product-count">${p.source?.images?.length||0} 张候选原图 <i>·</i> ${p.imageText?.records?.length||0} 张已有识别记录${p.convertedImages?.length?` <i>·</i> ${p.convertedImages.length} 张转换成品图`:""}</p></div></div>
+  ${busy?`<div class="wb-progress"><span class="spinner"></span>${esc(busy.message)}</div>`:''}${issues.length?`<details class="wb-issues"><summary>${issues.length} 项需要处理</summary><ul>${issues.map(s=>`<li>${esc(s)}</li>`).join('')}</ul></details>`:''}
+  <div class="wb-product-actions">${busy?'<button class="button primary" disabled>任务进行中…</button>':main}<button class="button secondary" data-action="view-materials" data-id="${p.id}">查看全部资料</button><button class="row-link" data-action="download-source-package" data-id="${p.id}">下载 ZIP ↓</button></div>
+  <details class="wb-more"><summary>更多操作与高级资料</summary><div class="wb-more-actions">${!published?`${btn('ocr','识别图片文字',p.id)}${btn('handoff','复制 Codex 任务',p.id)}${btn('automatic','自动转换并导回',p.id)}${btn('host','托管转换图片',p.id)}`:''}<button class="button secondary" data-action="edit" data-id="${p.id}">编辑 / 审核</button><button class="button secondary" data-action="listing-context" data-id="${p.id}">采购与适配</button>${p.status==='imported'?`${btn('stock','设置仓库库存',p.id)}${p.stockOperation?.status==='unknown'?btn('stock-reconcile','核对上次库存操作',p.id):''}${btn('status','查询平台状态',p.id)}`:''}</div>${p.publication?`<pre class="wb-json">${esc(JSON.stringify(p.publication.summary,null,2))}</pre>`:''}</details></article>`;
+}
+export function renderActivity(wf={}) {
+  const entries=[...(wf.captures||[]).map(t=>({...t,type:'capture'})),...(wf.tasks||[])].sort((a,b)=>b.created_at.localeCompare(a.created_at)).slice(0,20);
+  return `<section class="wb-activity"><div class="wb-section-title"><div><h2>操作记录</h2><p>同一份记录，检查手动与自动操作的真实结果。</p></div><span>${entries.length} 条最近记录</span></div>${entries.length?entries.map(t=>`<article class="wb-log"><span class="wb-log-dot ${esc(t.status)}"></span><div><div class="wb-log-title"><b>${esc(t.type==='capture'?'链接采集':taskTypes[t.type]||t.type)}</b><span>${esc(taskStates[t.status]||t.status)}</span><time>${time(t.created_at)}</time></div><p>${esc(t.error||(t.type==='capture'&&t.status==='completed'?'商品采集完成；下载与识字结果见独立整理记录。':t.message)||'')}</p>${t.type==='capture'?`<a href="${esc(t.url)}" target="_blank" rel="noopener noreferrer">查看本次商品链接 ↗</a>`:''}${t.type==='capture'&&['waiting_user','queued'].includes(t.status)?`<div class="actions">${btn('capture-retry','重新领取',t.id)}${btn('capture-cancel','取消',t.id)}</div>`:''}${t.output||t.navigation?`<details><summary>查看输出与检查结果</summary><pre class="wb-json">${esc(JSON.stringify(t.output||t.navigation,null,2))}</pre></details>`:''}${t.output?.prompt_suggestion?btn('apply-suggestion','检查并应用提示词优化',t.id):''}</div></article>`).join(''):'<p class="wb-empty-log">还没有操作记录。采集、识别和转换后会显示在这里。</p>'}</section>`;
+}
+export function renderPromptPanel(wf={}) {
+  const prompt=wf.prompts||{};
+  return `<section class="wb-prompt"><div class="wb-section-title"><div><h2>你的转换提示词 <span>v${esc(prompt.version||'1')}</span></h2><p>优化要求实时保存为新版本，批次保留当时的版本。</p></div><button class="button secondary" data-action="copy-full-prompt">复制完整提示词</button></div>
+  <details><summary>固定规则 · 始终生效</summary><pre class="wb-json">${esc(prompt.fixed_rules||'')}</pre></details>
+  <form data-wf-form="prompts"><label for="wb-instructions">可优化指令</label><textarea id="wb-instructions" name="instructions" rows="7" maxlength="16000" placeholder="例如：面向俄罗斯家庭；图片突出真实使用场景；文字简洁，避免夸张宣传。">${esc(prompt.instructions||'')}</textarea><label for="wb-reason">本次调整原因</label><input id="wb-reason" name="reason" maxlength="1000" required placeholder="根据哪次商品结果调整，解决什么问题"><div class="wb-form-footer"><span class="wb-check">每次任务均要求 Codex 检查软件界面与输出</span><button class="button primary" type="submit">保存提示词新版本</button></div></form>
+  <details><summary>版本记录（${prompt.history?.length||0}）</summary>${(prompt.history||[]).map(p=>`<article class="wb-version"><b>v${esc(p.version)}</b> ${time(p.created_at)}<p>${esc(p.reason)}</p><pre class="wb-json">${esc(p.instructions)}</pre></article>`).join('')||'<p>尚未自定义，使用固定转换要求。</p>'}</details></section>`;
+}
+export function renderMediaSettings(wf={}) {
+  const c=wf.media||{};
+  return `<details class="wb-media"><summary>图片自动托管 · ${c.configured?'已配置':'选填，使用已托管图片时无需配置'}</summary><p>使用你自己的 S3 兼容存储，支持路径式 endpoint。公开地址需指向该桶的文件根目录；软件逐张核对最终字节。密钥仅存本次服务内存。</p><form data-wf-form="media" class="form-grid">${[['endpoint','S3 Endpoint','https://s3.example.com','url'],['bucket','Bucket 桶名','product-images','text'],['region','Region 地区','auto / us-east-1','text'],['public_base','公开图片根地址','https://images.example.com','url'],['access_key_id','Access Key ID','','password'],['secret_access_key','Secret Access Key','','password']].map(([name,label,placeholder,type])=>`<label>${label}<input name="${name}" type="${type}" value="${type==='password'?'':esc(c[name]||'')}" placeholder="${placeholder}" required autocomplete="off"></label>`).join('')}<button class="button primary" type="submit">保存本次图片托管设置</button></form></details>`;
+}
+export function installWorkbench({api,refresh,getState,getWorkflow,toast,copy,publish}) {
+  let handling=false;
+  async function perform(button,fn){if(button?.disabled)return;if(button)button.disabled=true;handling=true;try{await fn();}catch(error){toast(error.message,'error');}finally{handling=false;if(button?.isConnected)button.disabled=false;}}
+  function dialog(title,content){let d=document.querySelector('#wb-dialog');if(!d){d=document.createElement('dialog');d.id='wb-dialog';d.className='dialog wide';document.body.append(d);}d.innerHTML=`<div class="dialog-heading"><h2>${title}</h2>${btn('close-dialog','关闭')}</div>${content}`;d.showModal();return d;}
+  document.addEventListener('submit',event=>{
+    const form=event.target.closest('[data-wf-form]');if(!form)return;event.preventDefault();
+    const data=Object.fromEntries(new FormData(form));
+    perform(form.querySelector('button[type=submit]'),async()=>{
+      const kind=form.dataset.wfForm;
+      if(kind==='capture'){await api('/api/capture-jobs',{url:data.url});await refresh();toast('采集任务已建立。已配对浏览器会打开商品页，请按提示处理登录和规格。');}
+      if(kind==='prompts'){await api('/api/prompts',data);await refresh();toast('提示词已保存新版本；新任务立即生效。','success');}
+      if(kind==='media'){await api('/api/media-config',data);form.reset();await refresh();toast('媒体设置已保存到本次服务内存。','success');}
+      if(kind==='stock-reconcile'){await api(`/api/products/${form.dataset.id}/stock-reconcile`,{operation_id:form.dataset.operation,outcome:data.outcome,evidence:data.evidence,confirm:'VERIFIED'});document.querySelector('#wb-dialog').close();await refresh();toast('核对已记录，没有自动重传库存。','success');}
+      if(kind==='stock'){const result=await api(`/api/products/${form.dataset.id}/stock`,{warehouse_id:Number(data.warehouse_id),stock:Number(data.stock)});await refresh();toast(result.updated?'库存请求已成功，请再核验平台可售状态。':JSON.stringify(result.errors),result.updated?'success':'error');document.querySelector('#wb-dialog').close();}
+    });
+  });
+  document.addEventListener('change',event=>{
+    if(!event.target.matches('[data-wf-upload]'))return;
+    const input=event.target,file=input.files?.[0];if(!file)return;
+    perform(null,async()=>{if(file.size>60*1024*1024)throw new Error('完整转换包超过60 MB，请缩小批次。');const data=JSON.parse((await file.text()).replace(/^\uFEFF/,''));if(data.kind!=='ozon-conversion-bundle')throw new Error('请选择包含图片与审核的 ozon-conversion-bundle 完整结果包。');const check=await api('/api/conversion-bundles?dry_run=1',data);if(!check.can_apply)throw new Error('该商品已提交或锁定，不能重复导入发布。');const result=await api('/api/conversion-bundles',data);await refresh();toast(`已导入 ${result.imported} 款完整图文，请检查后上架。`,'success');});
+  });
+  document.addEventListener('click',event=>{
+    const button=event.target.closest('[data-wf-action]');if(!button)return;
+    const action=button.dataset.wfAction,id=button.dataset.id;
+    // Publishing uses the existing validation flow, which owns its busy state.
+    if(action==='publish'){publish(id,button).catch(error=>toast(error.message,'error'));return;}
+    perform(button,async()=>{
+      if(action==='choose-import'){document.querySelector('#wb-file-upload').click();return;}
+      if(action==='close-dialog'){document.querySelector('#wb-dialog').close();return;}
+      if(action==='copy-handoff'){await copy(document.querySelector('#wb-handoff-text').value,'任务已复制，可粘贴到 Codex。');return;}
+      if(action==='handoff'){
+        const result=await api(`/api/products/${id}/codex`,{mode:'manual',ui_check:true});await refresh();
+        dialog('资料已准备好，交给 Codex',`<p>当前提示词 v${esc(result.prompt_version)}。复制以下任务到 Codex，完成后点击“读取结果”；也可以启动本机自动转换。</p>${result.missing?.length?`<div class="notice warning">仍有 ${result.missing.length} 张图缺失，请先检查资料清单。</div>`:''}<textarea id="wb-handoff-text" rows="5" readonly>${esc(result.prompt)}</textarea><div class="wb-dialog-actions">${btn('copy-handoff','复制任务','','primary')}${btn('automatic','自动转换并导回',id)}<button class="button secondary" data-action="load-result" data-id="${result.batch.id}">读取 Codex 结果</button></div>`);return;
+      }
+      if(['prepare','ocr','automatic','host'].includes(action)){
+        const suffix={prepare:'prepare',ocr:'ocr',automatic:'codex',host:'host-images'}[action];
+        await api(`/api/products/${id}/${suffix}`,action==='automatic'?{mode:'automatic',ui_check:true}:{});
+        document.querySelector('#wb-dialog')?.close();await refresh();toast('任务已开始，可在操作记录中检查进度。');return;
+      }
+      if(action==='status'){const result=await api(`/api/products/${id}/publication-status`,{});await refresh();dialog('Ozon 平台核验',`<p>${esc(result.summary.note)}</p><pre class="wb-json">${esc(JSON.stringify(result.summary,null,2))}</pre>`);return;}
+      if(action==='stock-reconcile'){
+        const operation=getState().products.find(p=>p.id===id)?.stockOperation;
+        if(operation?.status!=='unknown')throw new Error('请刷新后检查库存状态。');
+        dialog('核对结果不明确的库存操作',`<p>请先在卖家后台核对该货号、仓库 ${esc(operation.warehouse_id)}，以及上次请求数量 ${esc(operation.stock)}。保存核对只解除拦截，不重新发送库存。</p><form data-wf-form="stock-reconcile" data-id="${esc(id)}" data-operation="${esc(operation.id)}"><label>后台核对结果<select name="outcome" required><option value="">请选择实际核对结果</option><option value="applied">上次库存已应用</option><option value="not_applied">上次库存未应用</option></select></label><label>核对依据<textarea name="evidence" minlength="10" maxlength="2000" required placeholder="记录货号、仓库、当前库存与核对时间"></textarea></label><button class="button primary" type="submit">记录已核对结果</button></form>`);return;
+      }
+      if(action==='stock'){
+        let warehouses;try{warehouses=await api('/api/ozon/warehouses',{});}catch(error){warehouses={error:error.message};}
+        dialog('设置真实仓库库存',`<p>此操作会修改 Ozon 库存。填写实际可履约数量；不从商品套装件数推算库存。</p><details><summary>查看平台仓库列表</summary><pre class="wb-json">${esc(JSON.stringify(warehouses,null,2))}</pre></details><form data-wf-form="stock" data-id="${id}"><label>仓库 ID<input name="warehouse_id" type="number" min="1" required></label><label>可售库存<input name="stock" type="number" min="0" required></label><button class="button primary" type="submit">提交这件商品的库存</button></form>`);return;
+      }
+      if(action.startsWith('capture-')){await api(`/api/capture-jobs/${id}/${action==='capture-retry'?'retry':'cancel'}`,{});await refresh();return;}
+      if(action==='apply-suggestion'){
+        const suggestion=getWorkflow().tasks.find(t=>t.id===id)?.output?.prompt_suggestion;
+        if(!suggestion)throw new Error('没有可用的提示词建议。');
+        dialog('检查提示词优化',`<p>固定发布规则继续生效，保存后生成新版本。</p><form data-wf-form="prompts"><label>优化后的指令<textarea name="instructions" rows="8">${esc(suggestion.instructions)}</textarea></label><label>修改原因<input name="reason" value="${esc(suggestion.reason)}" required></label><button class="button primary" type="submit">应用为新版本</button></form>`);
+      }
+    });
+  });
+  setInterval(()=>{
+    if(handling||document.hidden||document.querySelector('dialog[open]')||document.activeElement?.matches('input,textarea,select')||document.querySelector('details[open]'))return;
+    const wf=getWorkflow();
+    if(wf.captures?.some(j=>['queued','opening','waiting_user'].includes(j.status))||wf.tasks?.some(t=>t.status==='running'))refresh().catch(()=>{});
+  },5000);
+}

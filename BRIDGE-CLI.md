@@ -1,0 +1,58 @@
+# Codex 通过软件完成交接和上传
+
+## v2 工作流命令
+
+所有命令在软件目录执行，网页与 CLI 共用 API。请先启动软件；命令本身不接收 Seller API 密钥。
+
+```sh
+node scripts/bridge-cli.mjs capture-link --url 'https://mobile.yangkeduo.com/goods.html?goods_id=实际商品ID'
+node scripts/bridge-cli.mjs workflow
+node scripts/bridge-cli.mjs prepare --id PRODUCT_ID
+node scripts/bridge-cli.mjs ocr --id PRODUCT_ID
+node scripts/bridge-cli.mjs handoff --id PRODUCT_ID
+node scripts/bridge-cli.mjs convert --id PRODUCT_ID
+node scripts/bridge-cli.mjs prompt --file prompt-improvement.json
+node scripts/bridge-cli.mjs host-images --id PRODUCT_ID
+node scripts/bridge-cli.mjs warehouses
+node scripts/bridge-cli.mjs stock --id PRODUCT_ID --warehouse WAREHOUSE_ID --stock QUANTITY --confirm STOCK
+node scripts/bridge-cli.mjs publication-status --id PRODUCT_ID
+```
+
+`handoff` 返回可复制的本批任务；`convert` 启动本机 Codex，自动读取完整图文结果并导回。后者会使用 Codex 额度，依赖当前 CLI 登录、工具和环境权限。`prepare/ocr/convert/host-images` 返回任务编号，用 `workflow` 看实际状态；获得编号不代表任务完成。用户需要随时能查看软件输出，Codex 应实际检查界面，缺工具时记录未执行。
+
+图片存储可在网页配置，或 `media-config --file media-config.json`。文件字段：`endpoint,bucket,region,public_base,access_key_id,secret_access_key`，设置仅存服务内存，响应隐藏密钥；含密钥文件只保存在自己的受限目录，不发到聊天。
+
+库存结果未知时禁止重传。后台核对后，使用 `stock-reconcile --id PRODUCT_ID --file stock-verification.json --confirm VERIFIED`。核对文件为 `{"operation_id":"当前库存操作ID","outcome":"applied 或 not_applied","evidence":"实际核对的货号、仓库、库存与时间"}`；记录核对不自动重传，旧操作保留历史。
+
+
+本机网页负责采集和合并资料、保存图片、导入完整转换包、复核与提交；Codex 按软件导出的可见提示词识图、核查、转换和修改图片。手动和自动流程调用同一套本机 API，测试与优化均能留在软件中。
+
+先启动软件。在软件录入商品或用浏览器采集扩展保存商品后运行：
+
+```powershell
+node scripts/bridge-cli.mjs list
+node scripts/bridge-cli.mjs materials --id PRODUCT_ID
+node scripts/bridge-cli.mjs export-source --id PRODUCT_ID --format zip --output source-package.zip
+node scripts/bridge-cli.mjs export-source --id PRODUCT_ID --format json --output source-package.json
+```
+
+ZIP 包含可批量下载的原图、补充图、原始介绍、图片文字记录、采购追溯、CODEX-TASK.md 和严格格式；JSON 可包含图片 Base64。`manifest.complete=false` 表示存在尚未下载、损坏或超限的图，必须查看 `missing`。来源证据与已转换参考图通过 role 区分。`source_hash` 和 `batch_id` 由软件创建，转换时原样保留。
+
+将 ZIP 解压目录或完整 JSON 交给 Codex，要求先读取 CODEX-TASK.md 和 CODEX-GUIDE.md。手动可将软件显示的提示词复制到 Codex；自动可先让 Codex 调用上述 CLI，再读取导出资料。图中文字必须逐张查看并输出识别原文、校正后文本、图片 SHA-256、方法、时间和未解决问题。未识别的图片不得描述成已完成 OCR。记录可写回软件：
+
+```powershell
+node scripts/bridge-cli.mjs image-text --id PRODUCT_ID --file image-text.json
+node scripts/bridge-cli.mjs schema --output conversion-bundle.schema.json
+node scripts/bridge-cli.mjs import-result --file ozon-conversion-bundle.json --dry-run
+node scripts/bridge-cli.mjs import-result --file ozon-conversion-bundle.json
+node scripts/bridge-cli.mjs validate --id PRODUCT_ID
+node scripts/bridge-cli.mjs publish --id PRODUCT_ID --confirm PUBLISH
+node scripts/bridge-cli.mjs status --id PRODUCT_ID
+node scripts/bridge-cli.mjs refresh-job --job JOB_ID
+```
+
+完整转换包 `kind=ozon-conversion-bundle` 包含产品 draft、修改图二进制 Base64/摘要、同一 draft 绑定的审核、定价输入/可复算报告、备注及可选图片文字。没有公开 URL 的图片会保留为本机待托管素材，审核必须 `publish_ready=false`；本地路径不能作为 Seller API 图片。托管后必须核验最终 CDN 实际字节，与审核和 draft.images 逐张一致。
+
+发布命令每次重新预检，只有 `--confirm PUBLISH` 才进行一次实际提交，不自动重试。超时、unknown 或已有任务时先核对任务和卖家后台。Ozon 接收 task_id 不代表审核或可售完成；库存与履约仓库还需依实际结果核对。已发布商品不能借重新导入结果而重复发布。
+
+CLI 仅连接 `http://127.0.0.1:47831`，自行在进程内使用本机 CSRF token；不会输出 API Key、配对码或 token。API Key 由用户在本机网页填写，仅保存在服务内存中。`help` 可查看全部命令。

@@ -1,0 +1,6 @@
+interface:
+  display_name: "拼多多 → Ozon 内容转换"
+  short_description: "转换无品牌俄语商品，记录包装与费用预算，逐图审核并生成固定交接文件"
+  default_prompt: "使用 $pdd-to-ozon-content 处理指定商品桥批次，按无品牌规则转换图文、估算并记录依据，审核最终图片后保存本地交接文件。"
+policy:
+  allow_implicit_invocation: true

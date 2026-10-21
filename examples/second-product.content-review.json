@@ -1,0 +1,68 @@
+{
+  "schema_version": "1.0",
+  "kind": "ozon-content-review",
+  "batch_id": "20261017T100814-f46a23a7",
+  "products": [
+    {
+      "id": "4053ac6d-3892-4c8d-8a27-5b3b0d2b7df6",
+      "source_hash": "15b16598efd45fe32582e0f28f9ce4a5e58fe0b123166aa77356d9a28f9d575c",
+      "draft_sha256": "2fc53a040d8c78e9d0f4021a7ba0260239ea73d649b094683cae2f3a09f3f6f6",
+      "brand": {
+        "mode": "no_brand",
+        "attribute_id": 85,
+        "dictionary_value_id": 126745801,
+        "value": "Нет бренда",
+        "dictionary_checked_at": "2026-10-17T10:12:17.294Z",
+        "dictionary_source": "Ozon Seller API POST /v1/description-category/attribute/values, description_category_id=17028755,type_id=97593,attribute_id=85；已实际分页核验126745801=Нет бренда。采购选择器明确选择无标SKU。"
+      },
+      "text": {
+        "status": "passed",
+        "checked_at": "2026-10-17T10:12:17.294Z",
+        "removed_claims": [
+          "供应商品牌、店铺、拼多多等平台信息、原厂直售和发货时效承诺",
+          "未证实的亚克力、镍、耐温−50..80°C、UV/抗冲击保证、无风噪绝对表述",
+          "缺少实物依据的具体安装温度、按压和等待时间",
+          "原稿2021年起通用断言，改为核对年款和改型"
+        ],
+        "findings": []
+      },
+      "images": [
+        {
+          "url": "https://ir-20.ozone.ru/s3/multimedia-tmp-f/item-pic-40128d56657ff4ad6409bc3889ca2fa6.jpg",
+          "sha256": "db6233fef70b4d56fe7e358f40d3a04debf3f6fd3896a2b642f38269b2794046",
+          "visual_status": "passed",
+          "checked_at": "2026-10-17T10:12:17.294Z",
+          "watermark": false,
+          "other_brand": false,
+          "shop_platform": false,
+          "shipping_promise": false,
+          "findings": []
+        },
+        {
+          "url": "https://ir-20.ozone.ru/s3/multimedia-tmp-f/item-pic-67919387337e4e59d24d5b33f5b79504.jpg",
+          "sha256": "e8afb9240a3014103922f30d095a2837b95a545b8f62bdaf680db2e7db5c191d",
+          "visual_status": "passed",
+          "checked_at": "2026-10-17T10:12:17.294Z",
+          "watermark": false,
+          "other_brand": false,
+          "shop_platform": false,
+          "shipping_promise": false,
+          "findings": []
+        },
+        {
+          "url": "https://ir-20.ozone.ru/s3/multimedia-tmp-f/item-pic-0cbd4a5dabb8d464e6af091859bfa5df.jpg",
+          "sha256": "ddb78fa00bf09b23eb1914f1c7b6c8a0ed9f06250a7d903053164e7d4a695c43",
+          "visual_status": "passed",
+          "checked_at": "2026-10-17T10:12:17.294Z",
+          "watermark": false,
+          "other_brand": false,
+          "shop_platform": false,
+          "shipping_promise": false,
+          "findings": []
+        }
+      ],
+      "publish_ready": true,
+      "blocking_issues": []
+    }
+  ]
+}

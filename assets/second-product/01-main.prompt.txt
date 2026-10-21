@@ -1,0 +1,9 @@
+Use case: precise-object-edit
+Asset type: Ozon product main infographic, opaque portrait 3:4.
+Input image 1 is the EDIT TARGET. Perform a highly conservative edit of this exact supplied artwork. Keep its original white background, exact four dark smoked window deflectors with thin silver-colored trim, their four distinct outlines, proportions, angles, lengths and spatial arrangement. Keep the blue SUV and its same view and position; the car is an illustration of product placement, not a claim of an original manufacturer product.
+Required changes ONLY:
+1. Remove the entire bottom black text line "Подходят для Geely Monjaro (2021-)" and restore clean white background in that area. Do not add any fitment text, years or other claims.
+2. Clean off every visible manufacturer badge/logo on the car, including front grille, both wheel hub centers, body and any steering wheel marks visible through glass. Wheel centers must be plain unbranded dark circular caps, not a different emblem. Do not change wheel design, grille geometry or vehicle shape.
+3. Remove any watermark, store/platform name or maker mark if present, without replacing with another logo.
+Preserve exact existing red rounded upper-left quantity badge with white text "4 шт" and large red horizontal title bar with white Russian text "ДЕФЛЕКТОРЫ ОКОН". Do not add text beyond these two existing labels. Maintain the original clean commercial typography and red/white design. Entire four deflectors and car remain uncropped.
+Constraints: no added product pieces, no changed visor geometry, no LED strips, no light glow, no performance icons or temperature claims, no new brand, no shipping promises, no watermark. Preserve the original layout with minimal reconstruction. Final portrait 3:4, no transparency.

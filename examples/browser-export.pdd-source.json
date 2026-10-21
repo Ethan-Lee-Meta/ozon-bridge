@@ -1,0 +1,41 @@
+{
+  "schema_version": "1.0",
+  "kind": "pdd-source",
+  "products": [
+    {
+      "url": "https://mobile.yangkeduo.com/goods.html?goods_id=531436994455",
+      "title": "良值PS5/Xbox/NS卡带收纳架手柄支架游戏碟光盘Switch卡盒收纳架",
+      "description": "",
+      "images": [
+        "https://img.pddpic.com/mms-material-img/2023-09-27/f7ca668f-212c-439c-9498-ce3316a13626.jpeg.a.jpeg?imageMogr2/quality/90/thumbnail/1300x9999%3E",
+        "https://img.pddpic.com/mms-material-img/2023-09-27/66e1caf8-99d0-41f5-a62c-f63eaf471884.jpeg.a.jpeg?imageMogr2/quality/90/thumbnail/1300x9999%3E",
+        "https://img-3.pddpic.com/mms-material-img/2023-09-27/2ff44b6f-56ef-4844-9897-31be1fcb2c9c.jpeg.a.jpeg?imageMogr2/quality/90/thumbnail/1300x9999%3E",
+        "https://img-3.pddpic.com/mms-material-img/2023-09-27/b5721a46-27ad-4f6d-97c5-0f6d6a9644e4.jpeg.a.jpeg?imageMogr2/quality/90/thumbnail/1300x9999%3E",
+        "https://img-3.pddpic.com/mms-material-img/2023-09-27/5ca72f71-160f-4fd1-8d57-07b2a16ba368.jpeg.a.jpeg?imageMogr2/quality/90/thumbnail/1300x9999%3E",
+        "https://img-3.pddpic.com/mms-material-img/2023-09-27/3f2489e8-bf54-40fd-ba40-21b057f5e4d1.jpeg.a.jpeg?imageMogr2/quality/90/thumbnail/1300x9999%3E",
+        "https://img-3.pddpic.com/mms-material-img/2023-09-27/cae3f514-a9c7-49a5-adc8-48d7ddd5e455.jpeg.a.jpeg?imageMogr2/quality/90/thumbnail/1300x9999%3E",
+        "https://img-3.pddpic.com/mms-material-img/2023-09-27/5b730d53-b439-4cac-aa27-d2b13494079f.jpeg.a.jpeg?imageMogr2/quality/90/thumbnail/1300x9999%3E",
+        "https://img-3.pddpic.com/mms-material-img/2023-09-27/6508b90e-408a-4943-b9da-af1bc020968c.jpeg.a.jpeg?imageMogr2/quality/90/thumbnail/1300x9999%3E",
+        "https://img-3.pddpic.com/mms-material-img/2023-09-27/0045a50c-a60e-4ef1-9ab9-ed4e1b7df890.jpeg.a.jpeg?imageMogr2/quality/90/thumbnail/1300x9999%3E",
+        "https://img-3.pddpic.com/mms-material-img/2023-09-27/1b49d752-77a2-427d-b6f5-e8c682248e4b.jpeg.a.jpeg?imageMogr2/quality/90/thumbnail/1300x9999%3E",
+        "https://img-3.pddpic.com/garner-api-new/478a3647a86bb6f8ebbef8460a4818a8.jpeg?imageMogr2/quality/90/thumbnail/1300x9999%3E",
+        "https://img-3.pddpic.com/mms-material-img/2023-09-27/ea83f641-2bfb-4338-8c04-588fd92ba2ef.jpeg.a.jpeg?imageMogr2/quality/90/thumbnail/1300x9999%3E",
+        "https://img-3.pddpic.com/garner-api-new/92605bdbe1226be5dce0a4273614b145.jpeg?imageMogr2/quality/90/thumbnail/1300x9999%3E",
+        "https://img-3.pddpic.com/garner-api-new/c58be91e57e23bd5fb860e35244a052b.jpeg?imageMogr2/quality/90/thumbnail/1300x9999%3E"
+      ],
+      "specs": [
+        "品牌: IINE/良值",
+        "发货地: 广东省"
+      ],
+      "price": "¥50.02",
+      "capturedAt": "2026-10-15T08:28:43.710Z",
+      "warnings": [
+        "真实页面采集测试资料。仅保留商品信息，已去除分享跟踪参数、通用商城 Logo、重复图片和视频封面。",
+        "来源页面未提供可确认的纯文字商品描述；主要介绍在详情图片中。",
+        "SKU 变体、实际包装尺寸和重量、Ozon 售价及类目必填属性尚未确认。",
+        "来源价格仅代表测试时页面显示，可能随优惠、规格和时间变化。",
+        "仅记录页面可读取的信息；SKU、库存、重量、尺寸和材质需要人工核实，不会自动推断。"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,83 @@
+{
+  "schema_version": "1.0",
+  "kind": "official-rule-evidence",
+  "checked_date": "2026-10-17",
+  "timezone": "Asia/Shanghai",
+  "purpose": "本机可读的规则查阅侧车，不是Ozon提交文件，也不是法律或平台全规则认证。",
+  "sources": [
+    {
+      "url": "https://global-help.ozon.com/products/requirements/media/image-requirements",
+      "title": "Ozon Global — Требования к изображениям",
+      "status": "read_in_browser",
+      "method": "实际浏览器显示正文，DOM文本留存在本次项目work/ozon-third/ozon-official-images.txt。普通web抓取出现重定向循环。",
+      "region": "China seller help region, Russian language",
+      "supported": {
+        "aspect_ratio": "3:4 portrait, all categories",
+        "formats": ["JPEG", "JPG", "PNG", "HEIC", "WEBP"],
+        "max_file_size_mb": 10,
+        "fashion_min_pixels": [900, 1200],
+        "other_categories_min_pixels": [200, 200],
+        "other_categories_max_pixels": [4320, 7680],
+        "main_images": 1,
+        "max_additional_images": 29,
+        "content": [
+          "主图与附图展示同一商品，内容与名称及描述一致；主图完整展示商品，清晰彩色。",
+          "主图和附图均不应有水印；允许信息图。",
+          "禁止商品草图（例如3D模型）、模糊低质、无本商品或未经同意使用其他卖家照片等情况。",
+          "禁止含价格/折扣、联系方式、站外链接和购买等行动号召文字。",
+          "图片直链必须直接打开/下载图片且无需登录。"
+        ],
+        "recommendations_not_hard_minimums": ["建议至少两张附图；主图不加广告性文字。"]
+      },
+      "not_supported_inferences": [
+        "本条文未写出汽车牌照或空白号牌框的统一禁令；本店额外移除整个牌照区域。",
+        "允许信息图不等于允许虚构实物、用AI安装场景证明适配或把生成图片称为实拍。",
+        "本工具图片复核下载上限20MB不是平台上传上限10MB；补充件仅接PNG/JPEG/WebP比平台格式范围更窄。",
+        "本次正文不是未来永久规则，类目、地区或页面更新后须复核。"
+      ]
+    },
+    {
+      "url": "https://docs.ozon.ru/global/products/requirements/product-info/",
+      "title": "Ozon 商品信息要求入口",
+      "status": "not_read_current_body",
+      "limitation": "旧入口经普通抓取不可用，当前完整正文仍待通过真实浏览器核对。",
+      "not_supported_inferences": ["软件500字符标题/20000字符描述上限不是已核实的平台全类目许可。"]
+    },
+    {
+      "url": "https://docs.ozon.ru/global/products/documents/brand/",
+      "title": "Ozon 品牌文件入口",
+      "status": "not_read_current_body",
+      "limitation": "当前完整正文未取得。",
+      "not_supported_inferences": ["不能断言所有品牌商品都统一需要预先申请；品牌创建、销售准入、权利证明与真实性标识是不同事项。"]
+    },
+    {
+      "url": "https://docs.ozon.ru/global/products/requirements/special-categories/",
+      "title": "Ozon 特殊类目与限制品牌入口",
+      "status": "not_read_current_body",
+      "limitation": "当前限制清单、地区适用性和文件要求未逐项核对。",
+      "not_supported_inferences": ["无品牌不豁免本类目实际合规文件要求；不得编造限制品牌清单。"]
+    },
+    {
+      "url": "https://www.geely-motors.com/model/monjaro/",
+      "title": "Geely 俄罗斯 Monjaro 官方车型页",
+      "status": "read_with_web",
+      "supported": ["俄罗斯官方当地车型名为Geely Monjaro，车型在俄实际销售。"],
+      "not_supported_inferences": ["这不能独自证明本店星越L雨挡、行李架或其他第三方部件适配任意Monjaro年款、配置或改款。"]
+    },
+    {
+      "url": "https://xingyue.geely.com/xingyuel",
+      "title": "吉利中国星越L官方车型页",
+      "status": "read_with_web",
+      "supported": ["中国官方车型名为星越L。"],
+      "not_supported_inferences": ["两个市场车型存在不等于所有部件/年份通用；安装部位、代际/改款及实物适配还需单独证据。"]
+    }
+  ],
+  "store_rules_distinct_from_platform_claims": [
+    "只采购发布实际无品牌商品，商品品牌使用当前类目真实无品牌字典；兼容品牌/型号可以有据具体说明。",
+    "汽车件仅选中俄共同存在且本件实物适配已核实的车型；发布采用俄罗斯当地车型名。",
+    "图片移除车辆可识别徽标、整个牌照区域（包括空白号牌），及水印、无关品牌、店铺/平台信息。",
+    "图文不作发货/到货时效、包邮、无理由/免费退货及无法兑现售后承诺；删除宣传不否认法定权益。",
+    "中国采购链接和中文回购搜索词只留本地追溯，按卖家货号、内部商品ID及真实买家SKU分别对应。"
+  ],
+  "verification_limits": "规则摘要不能替代具体类目实时属性、后台报错与真实商品审核；机器标记和正则不能证明实物无品牌、车型兼容或图片清洁。"
+}

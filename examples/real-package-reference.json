@@ -1,0 +1,80 @@
+{
+  "schema_version": "1.0",
+  "kind": "package-estimation-reference",
+  "product_url": "https://mobile.yangkeduo.com/goods.html?goods_id=531436994455",
+  "original_product": {
+    "dimensions_mm": [
+      404,
+      125,
+      205
+    ],
+    "weight_g": 985,
+    "source": "本商品详情参数图015；同款商家页面标为净重。"
+  },
+  "estimated_package": {
+    "depth": 440,
+    "width": 240,
+    "height": 160,
+    "dimension_unit": "mm",
+    "weight": 1200,
+    "weight_unit": "g"
+  },
+  "parameter_evidence": {
+    "depth": {
+      "kind": "estimated",
+      "value": 440,
+      "confidence": "medium",
+      "range": {
+        "min": 430,
+        "max": 460
+      },
+      "source_urls": [
+        "https://img-3.pddpic.com/garner-api-new/c58be91e57e23bd5fb860e35244a052b.jpeg?imageMogr2/quality/90/thumbnail/1300x9999%3E",
+        "https://www.ruten.com.tw/item/22545396507491/"
+      ],
+      "basis": "产品本体404×125×205mm；按完整单件装盒增加纸箱与缓冲余量，估算外箱440×240×160mm。未实测，若拆装扁平包装需重估。"
+    },
+    "width": {
+      "kind": "estimated",
+      "value": 240,
+      "confidence": "medium",
+      "range": {
+        "min": 220,
+        "max": 255
+      },
+      "source_urls": [
+        "https://img-3.pddpic.com/garner-api-new/c58be91e57e23bd5fb860e35244a052b.jpeg?imageMogr2/quality/90/thumbnail/1300x9999%3E",
+        "https://www.ruten.com.tw/item/22545396507491/"
+      ],
+      "basis": "产品本体404×125×205mm；按完整单件装盒增加纸箱与缓冲余量，估算外箱440×240×160mm。未实测，若拆装扁平包装需重估。"
+    },
+    "height": {
+      "kind": "estimated",
+      "value": 160,
+      "confidence": "medium",
+      "range": {
+        "min": 145,
+        "max": 180
+      },
+      "source_urls": [
+        "https://img-3.pddpic.com/garner-api-new/c58be91e57e23bd5fb860e35244a052b.jpeg?imageMogr2/quality/90/thumbnail/1300x9999%3E",
+        "https://www.ruten.com.tw/item/22545396507491/"
+      ],
+      "basis": "产品本体404×125×205mm；按完整单件装盒增加纸箱与缓冲余量，估算外箱440×240×160mm。未实测，若拆装扁平包装需重估。"
+    },
+    "weight": {
+      "kind": "estimated",
+      "value": 1200,
+      "confidence": "medium",
+      "range": {
+        "min": 1100,
+        "max": 1400
+      },
+      "source_urls": [
+        "https://img-3.pddpic.com/garner-api-new/c58be91e57e23bd5fb860e35244a052b.jpeg?imageMogr2/quality/90/thumbnail/1300x9999%3E",
+        "https://www.ruten.com.tw/item/22545396507491/"
+      ],
+      "basis": "产品图标注985g，同款页面明确为净重；加约215g纸箱与缓冲，估算带包装1200g。未实测。"
+    }
+  }
+}

@@ -1,0 +1,308 @@
+{
+  "schema_version": "1.0",
+  "kind": "product-image-text",
+  "id": "ecf73366-8b4c-481c-8122-2eefd10c33ad",
+  "source_hash": "c6248052fd433cdd2444a235ed3c586f8f79cfd1da7fa1f1e5d3f2cd8e85c577",
+  "records": [
+    {
+      "image_sha256": "096bb6395244b8e3d26e9b99109917d693c18a6c9ece7b3090785bd4a1edf5cb",
+      "source_url": "https://img.pddpic.com/mms-material-img/2025-05-22/432e6712-c434-4f92-916c-6786e1153f48.jpeg.a.jpeg?imageMogr2/quality/90/thumbnail/1300x9999%3E",
+      "raw_text": "Dintrosan\n亲肤牛奶绒表层\n坐享舒适透气\n耐磨面料\n细密绒毛\n亲肤透〞",
+      "corrected_text": "Introsan（风格化品牌字样）\n亲肤牛奶绒表层\n坐享舒适透气\n耐磨面料\n细密绒毛\n亲肤透气",
+      "language": "zh-Hans,zh-Hant,en-US,ru-RU",
+      "method": "codex_visual",
+      "checked_at": "2026-10-19T16:29:01.815Z",
+      "findings": [
+        "已对照原图校正末行；品牌和耐磨、透气声称只留来源记录，未作检测证明。"
+      ]
+    },
+    {
+      "image_sha256": "8331c1ffe26cbfe287eb785a4ae1d9125574ce09f8b00e0a9a71834bd90e04db",
+      "source_url": "https://img.pddpic.com/mms-material-img/2025-05-22/283368c4-820c-4630-8171-4cf5009d513a.jpeg.a.jpeg?imageMogr2/quality/90/thumbnail/1300x9999%3E",
+      "raw_text": "gntrosan\n屁屁太舒服了\nmntrosan\n办公/学习适用\n记忆棉坐垫\n柔软又舒适坐着爽",
+      "corrected_text": "",
+      "language": "zh-Hans,zh-Hant,en-US,ru-RU",
+      "method": "local_ocr",
+      "checked_at": "2026-10-19T12:06:22.291Z",
+      "findings": [
+        "本机 OCR 原文，尚未人工或 Codex 校正；品牌、规格、数字需对照原图。"
+      ]
+    },
+    {
+      "image_sha256": "4f20a29d79bf1cacf64c8b3fc7f7897d7f71ffca1e164f1f88b68d407349089e",
+      "source_url": "https://img-3.pddpic.com/mms-material-img/2025-05-22/a8d364db-7a3f-4fb5-a234-57bfa6288429.jpeg.a.jpeg?imageMogr2/quality/90/thumbnail/1300x9999%3E",
+      "raw_text": "D!ntrosan\n科学结构\n柔软而有力的支撑\n舒适透气，兼顾支撑性和\n软弹性能，有芯地垫，久踩不塌陷\nyacro3an",
+      "corrected_text": "",
+      "language": "zh-Hans,zh-Hant,en-US,ru-RU",
+      "method": "local_ocr",
+      "checked_at": "2026-10-19T12:06:22.515Z",
+      "findings": [
+        "本机 OCR 原文，尚未人工或 Codex 校正；品牌、规格、数字需对照原图。"
+      ]
+    },
+    {
+      "image_sha256": "326a3c504f2e15ed311d1325e41ba708b3898b2f71bc503508a79603a3e2813b",
+      "source_url": "https://img-3.pddpic.com/mms-material-img/2025-05-22/5bdbdd71-1185-40f3-9aeb-5e84bf42d68c.jpeg.a.jpeg?imageMogr2/quality/90/thumbnail/1300x9999%3E",
+      "raw_text": "D!ntrosan\n一款持久不变形\n的好坐垫\n记忆棉与亲肤面料的结合\n舒适、透气、防滑、可拆洗、不易变形\nfntrosan",
+      "corrected_text": "",
+      "language": "zh-Hans,zh-Hant,en-US,ru-RU",
+      "method": "local_ocr",
+      "checked_at": "2026-10-19T12:06:22.734Z",
+      "findings": [
+        "本机 OCR 原文，尚未人工或 Codex 校正；品牌、规格、数字需对照原图。"
+      ]
+    },
+    {
+      "image_sha256": "a02a413a66f964485245d7eccba3bdfd7de60bff359491e59df6a938bf0fc05f",
+      "source_url": "https://img-3.pddpic.com/mms-material-img/2025-05-22/78fec9cd-11f7-4297-9c10-4a66ad05a9cf.jpeg.a.jpeg?imageMogr2/quality/90/thumbnail/1300x9999%3E",
+      "raw_text": "D!ntrosan\n舒适软弹 臀下生风",
+      "corrected_text": "",
+      "language": "zh-Hans,zh-Hant,en-US,ru-RU",
+      "method": "local_ocr",
+      "checked_at": "2026-10-19T12:06:22.931Z",
+      "findings": [
+        "本机 OCR 原文，尚未人工或 Codex 校正；品牌、规格、数字需对照原图。"
+      ]
+    },
+    {
+      "image_sha256": "dfc7f2104543bb130f5cf04004a2a5e396bfa7ea234ead0d62f6aae2a2949903",
+      "source_url": "https://img-3.pddpic.com/mms-material-img/2025-05-22/2ac7336c-0d8f-4c3c-833e-ccaecfbb0ed3.jpeg.a.jpeg?imageMogr2/quality/90/thumbnail/1300x9999%3E",
+      "raw_text": "rtrosan\n密集透气网孔\n舒爽坐感 久坐也透气",
+      "corrected_text": "",
+      "language": "zh-Hans,zh-Hant,en-US,ru-RU",
+      "method": "local_ocr",
+      "checked_at": "2026-10-19T12:06:23.130Z",
+      "findings": [
+        "本机 OCR 原文，尚未人工或 Codex 校正；品牌、规格、数字需对照原图。"
+      ]
+    },
+    {
+      "image_sha256": "6e38aa7f115c9299d6ceeae6ab8e8141ace7a8d460f149faa0638e04f3bdf092",
+      "source_url": "https://img-3.pddpic.com/mms-material-img/2025-05-22/666be7a9-8b48-4d8b-9ddc-f3549734a553.jpeg.a.jpeg?imageMogr2/quality/90/thumbnail/1300x9999%3E",
+      "raw_text": "introsan\n舒适减压每一处\n4大分区支撑\n流线贴合人体臀腿部，尾椎、胯部、大腿、臀\n部分区支撑，舒适坐姿，处处舒适减压\n尾椎舒压区\n臀部包裹区\n腿部贴合区\n胯部支撑区",
+      "corrected_text": "",
+      "language": "zh-Hans,zh-Hant,en-US,ru-RU",
+      "method": "local_ocr",
+      "checked_at": "2026-10-19T12:06:23.368Z",
+      "findings": [
+        "本机 OCR 原文，尚未人工或 Codex 校正；品牌、规格、数字需对照原图。"
+      ]
+    },
+    {
+      "image_sha256": "935f6e5084c761a0ba01ea838b978a838515ec4ed200694dc18fdba83f220f6e",
+      "source_url": "https://img-3.pddpic.com/mms-material-img/2025-05-22/8afb4c42-8c03-4cee-babd-89dd0f9309bd.jpeg.a.jpeg?imageMogr2/quality/90/thumbnail/1300x9999%3E",
+      "raw_text": "D!ntrosan\n潜心研发 舒适体验\n记忆棉坐垫，长时间持久稳定支撑\n普通丝绵坐垫\nPP棉，无支撑\n升级坐垫\n太空记忆棉，高释压性\n无拉链，不能拆洗\n易变形，释压不强\n颜色丰富，可拆洗\n不易变形，释压强",
+      "corrected_text": "",
+      "language": "zh-Hans,zh-Hant,en-US,ru-RU",
+      "method": "local_ocr",
+      "checked_at": "2026-10-19T12:06:23.603Z",
+      "findings": [
+        "本机 OCR 原文，尚未人工或 Codex 校正；品牌、规格、数字需对照原图。"
+      ]
+    },
+    {
+      "image_sha256": "a6c455a5d6f30dc0afd240d8e497c72345fe2cff88423524504bd86c54fcb7ed",
+      "source_url": "https://img-3.pddpic.com/goods_mms/2025-03-03/f1261f7e-fa52-46f0-8617-31dc9a08cb26_suffix.png?imageMogr2/quality/90/thumbnail/1300x9999%3E",
+      "raw_text": "英才星\nuesonuic",
+      "corrected_text": "",
+      "language": "zh-Hans,zh-Hant,en-US,ru-RU",
+      "method": "local_ocr",
+      "checked_at": "2026-10-19T12:06:23.791Z",
+      "findings": [
+        "本机 OCR 原文，尚未人工或 Codex 校正；品牌、规格、数字需对照原图。"
+      ]
+    },
+    {
+      "image_sha256": "d33f5efe3d50f190c383508b52dff0c62f5cb7598a7ae2f02d832a4a3b3de105",
+      "source_url": "https://img-3.pddpic.com/mms-material-img/2025-05-22/cce47c33-7521-4c82-ac73-1f26b7a859a4.jpeg.a.jpeg?imageMogr2/quality/90/thumbnail/1300x9999%3E",
+      "raw_text": "防屁股痛坐垫\n久坐不塌，舒适透气\n重做办公装备\nntroSan\n亲肤透气\n久坐不塌\n柔软舒适\n支撑力强",
+      "corrected_text": "",
+      "language": "zh-Hans,zh-Hant,en-US,ru-RU",
+      "method": "local_ocr",
+      "checked_at": "2026-10-19T12:06:24.009Z",
+      "findings": [
+        "本机 OCR 原文，尚未人工或 Codex 校正；品牌、规格、数字需对照原图。"
+      ]
+    },
+    {
+      "image_sha256": "89ce80271eeb804148a721139eb757a49369a749f1de0560cb5cfd2efbe044c2",
+      "source_url": "https://img-3.pddpic.com/mms-material-img/2025-05-22/54704fd2-8ba7-4173-9271-52535ca88890.jpeg.a.jpeg?imageMogr2/quality/90/thumbnail/1300x9999%3E",
+      "raw_text": "舒适软弹臀下生风\n记忆棉坐垫\nmtrosan",
+      "corrected_text": "",
+      "language": "zh-Hans,zh-Hant,en-US,ru-RU",
+      "method": "local_ocr",
+      "checked_at": "2026-10-19T12:06:24.214Z",
+      "findings": [
+        "本机 OCR 原文，尚未人工或 Codex 校正；品牌、规格、数字需对照原图。"
+      ]
+    },
+    {
+      "image_sha256": "7c40c2a3080b3556a5c7e27c2c359a728875d03dcee877fb576ef4fa01c3a8e0",
+      "source_url": "https://img-3.pddpic.com/garner-api-new/29154f2b486be6c77677a9fb0e8a310f.jpeg?imageMogr2/quality/90/thumbnail/1300x9999%3E",
+      "raw_text": "久坐腰酸背痛\n是时候告别了\n上班久坐，腰酸背痛，无坐垫\n尾椎持续压迫\nmntrosan\n使用坐垫\n& 不使用坐垫\n均匀支撑腿部，放松\n臀部肌肉\n肛处/尾椎接触座椅\n压迫大",
+      "corrected_text": "",
+      "language": "zh-Hans,zh-Hant,en-US,ru-RU",
+      "method": "local_ocr",
+      "checked_at": "2026-10-19T12:06:24.447Z",
+      "findings": [
+        "本机 OCR 原文，尚未人工或 Codex 校正；品牌、规格、数字需对照原图。"
+      ]
+    },
+    {
+      "image_sha256": "9cf606df439a5deddc1acbcdd328d5936ee1d169088aa55c80da07da0659eae4",
+      "source_url": "https://img-3.pddpic.com/mms-material-img/2025-05-22/5dec33f3-bc12-4346-89e8-3339fcff741a.jpeg.a.jpeg?imageMogr2/quality/90/thumbnail/1300x9999%3E",
+      "raw_text": "潜心研发 舒适体验\n记忆棉坐垫，长时间持久\n稳定支撑\n普通丝绵坐垫\nPP棉，无支撑\n升级坐垫\n太空记忆棉，高释压性\n无拉链，不能拆洗\n易变形，释压不强\n颜色丰富，可拆洗\n不易变形，释压强",
+      "corrected_text": "",
+      "language": "zh-Hans,zh-Hant,en-US,ru-RU",
+      "method": "local_ocr",
+      "checked_at": "2026-10-19T12:06:24.693Z",
+      "findings": [
+        "本机 OCR 原文，尚未人工或 Codex 校正；品牌、规格、数字需对照原图。"
+      ]
+    },
+    {
+      "image_sha256": "a2b6590d62aa7056821dcf9ddd94247e0313d1a46ff149a86a92c068a27c571f",
+      "source_url": "https://img-3.pddpic.com/mms-material-img/2025-05-22/6039f728-916f-4330-86fd-154f9e51fa42.jpeg.a.jpeg?imageMogr2/quality/90/thumbnail/1300x9999%3E",
+      "raw_text": "舒适减压每一处\n4大分区支撑\n流线贴合人体臀腿部，尾椎、胯部、大腿、臀\n部分区支撑，舒适坐姿，处处舒适减压\n尾椎舒压区\n臀部包裹区\n腿部贴合区\n胯部支撑区",
+      "corrected_text": "",
+      "language": "zh-Hans,zh-Hant,en-US,ru-RU",
+      "method": "local_ocr",
+      "checked_at": "2026-10-19T12:06:24.939Z",
+      "findings": [
+        "本机 OCR 原文，尚未人工或 Codex 校正；品牌、规格、数字需对照原图。"
+      ]
+    },
+    {
+      "image_sha256": "0e46180775611bb477ffa94f00a369c10be8d53f9a1173758a86f5c97e085797",
+      "source_url": "https://img-3.pddpic.com/mms-material-img/2025-05-22/dce3afec-aa48-4c99-9f39-98fdd7c38476.jpeg.a.jpeg?imageMogr2/quality/90/thumbnail/1300x9999%3E",
+      "raw_text": "太空记忆棉内芯\n柔软慢回弹舒适云坐感\n记忆棉与亲肤面料的结合\n舒适、透气、防滑、可拆洗、不易变形",
+      "corrected_text": "",
+      "language": "zh-Hans,zh-Hant,en-US,ru-RU",
+      "method": "local_ocr",
+      "checked_at": "2026-10-19T12:06:25.171Z",
+      "findings": [
+        "本机 OCR 原文，尚未人工或 Codex 校正；品牌、规格、数字需对照原图。"
+      ]
+    },
+    {
+      "image_sha256": "c52ca75a03b05f1977c9c5703b29e718d48c3fb5fe44cd7901465a055b1b7978",
+      "source_url": "https://img-3.pddpic.com/mms-material-img/2025-05-22/af304d22-4ff7-43f6-aeab-64a14d7ecaab.jpeg.a.jpeg?imageMogr2/quality/90/thumbnail/1300x9999%3E",
+      "raw_text": "科学结构\n柔软而有力的支撑\n舒适透气，兼顾支撑性和\n软弹性能，有芯地垫，久踩不塌陷",
+      "corrected_text": "",
+      "language": "zh-Hans,zh-Hant,en-US,ru-RU",
+      "method": "local_ocr",
+      "checked_at": "2026-10-19T12:06:25.410Z",
+      "findings": [
+        "本机 OCR 原文，尚未人工或 Codex 校正；品牌、规格、数字需对照原图。"
+      ]
+    },
+    {
+      "image_sha256": "fd381b00e33cce7d25e9ef893b8e249255f1446ae405180e6fbe42b186736b59",
+      "source_url": "https://img-3.pddpic.com/mms-material-img/2025-05-22/330cbded-9676-48e3-832d-a4aca6930142.jpeg.a.jpeg?imageMogr2/quality/90/thumbnail/1300x9999%3E",
+      "raw_text": "亲肤牛奶绒表层\n坐享舒适透气\n甄选亲肤牛奶绒做表层\n绒感细腻，舒适透气，柔软质感\n耐磨面料\n细密绒毛\n亲肤透气",
+      "corrected_text": "",
+      "language": "zh-Hans,zh-Hant,en-US,ru-RU",
+      "method": "local_ocr",
+      "checked_at": "2026-10-19T12:06:25.637Z",
+      "findings": [
+        "本机 OCR 原文，尚未人工或 Codex 校正；品牌、规格、数字需对照原图。"
+      ]
+    },
+    {
+      "image_sha256": "5d5b21997b87caf3a974b9fa1446a40a682400621980d9a4f341a53d04ea29bc",
+      "source_url": "https://img-3.pddpic.com/mms-material-img/2025-05-22/ffe726a1-bdc1-4385-9b4e-5780b8aeddc6.jpeg.a.jpeg?imageMogr2/quality/90/thumbnail/1300x9999%3E",
+      "raw_text": "4D硅胶防滑底\n密集分布稳坐不移位\n硅胶防滑颗粒，耐磨耐用不易滑落",
+      "corrected_text": "",
+      "language": "zh-Hans,zh-Hant,en-US,ru-RU",
+      "method": "local_ocr",
+      "checked_at": "2026-10-19T12:06:25.871Z",
+      "findings": [
+        "本机 OCR 原文，尚未人工或 Codex 校正；品牌、规格、数字需对照原图。"
+      ]
+    },
+    {
+      "image_sha256": "453c4f4732b1c775ad40088f55a6fdd64031b6fa52c676a1c5f4b6ac345faba4",
+      "source_url": "https://img-3.pddpic.com/mms-material-img/2025-05-22/9ec8f751-5883-4529-9771-51597200e182.jpeg.a.jpeg?imageMogr2/quality/90/thumbnail/1300x9999%3E",
+      "raw_text": "密集透气网孔\n舒爽坐感 久坐也透气\n坐垫上密布透气隙孔，\n加速空气通畅，快速排出湿气不闷热",
+      "corrected_text": "",
+      "language": "zh-Hans,zh-Hant,en-US,ru-RU",
+      "method": "local_ocr",
+      "checked_at": "2026-10-19T12:06:26.091Z",
+      "findings": [
+        "本机 OCR 原文，尚未人工或 Codex 校正；品牌、规格、数字需对照原图。"
+      ]
+    },
+    {
+      "image_sha256": "4415a14a7e0fa53cea447eecf37a481b2adbe0c056dbcfe04b501e396fcaed86",
+      "source_url": "https://img-3.pddpic.com/mms-material-img/2025-05-22/a9576c9f-7ddd-4129-928f-633231b3e1b2.jpeg.a.jpeg?imageMogr2/quality/90/thumbnail/1300x9999%3E",
+      "raw_text": "全身可水洗\n省时省力，轻松打理\n可机洗水洗，不掉色\n紧密锁纤，不易脱落变形\n8:88",
+      "corrected_text": "",
+      "language": "zh-Hans,zh-Hant,en-US,ru-RU",
+      "method": "local_ocr",
+      "checked_at": "2026-10-19T12:06:26.314Z",
+      "findings": [
+        "本机 OCR 原文，尚未人工或 Codex 校正；品牌、规格、数字需对照原图。"
+      ]
+    },
+    {
+      "image_sha256": "9ab0b745b8941f0e905b06e068f84a4b0082006247c720defb0283e34bde9f57",
+      "source_url": "https://img-3.pddpic.com/mms-material-img/2025-05-22/58be29a9-bd0d-45d6-be16-d7ffb9ff7eb4.jpeg.a.jpeg?imageMogr2/quality/90/thumbnail/1300x9999%3E",
+      "raw_text": "产品信息\n详细参数\n产品名称：记忆棉坐垫\n底部工艺：4D硅胶防滑颗粒\n产品材质：牛奶绒（外套）+记忆棉（内芯）\n尺寸选择；长40*宽40*厚4cm\n可选颜色：蓝色、绿色、灰色、粉色\n注：产品尺寸均为手工测量，因测量方式不同，存在少许误差属正常。",
+      "corrected_text": "产品信息\n详细参数\n产品名称：记忆棉坐垫\n底部工艺：4D硅胶防滑颗粒\n产品材质：牛奶绒（外套）+记忆棉（内芯）\n尺寸选择：长40×宽40×厚4cm\n可选颜色：蓝色、绿色、灰色、粉色\n注：产品尺寸均为手工测量，因测量方式不同，存在少许误差属正常。",
+      "language": "zh-Hans,zh-Hant,en-US,ru-RU",
+      "method": "codex_visual",
+      "checked_at": "2026-10-19T16:29:01.816Z",
+      "findings": [
+        "已对照参数图；本体尺寸不是包装尺寸；所选规格未知，面料名称不能推断纤维成分。"
+      ]
+    },
+    {
+      "image_sha256": "932ffe0f2b11c5ddfcd05adc38e91dea4d218ee5b3d9b30628ef6b78bac0f105",
+      "source_url": "https://img-3.pddpic.com/mms-material-img/2025-05-22/ee37fa8a-b9f2-4f85-9d47-afa924803ec7.jpeg.a.jpeg?imageMogr2/quality/90/thumbnail/1300x9999%3E",
+      "raw_text": "灰色\nuntrosan",
+      "corrected_text": "灰色\nIntrosan（坐垫上白色品牌字样）",
+      "language": "zh-Hans,zh-Hant,en-US,ru-RU",
+      "method": "codex_visual",
+      "checked_at": "2026-10-19T16:29:01.816Z",
+      "findings": [
+        "已对照原图；灰色只作为转换测试参考，尚未选择销售SKU；实物上存在品牌标识。"
+      ]
+    },
+    {
+      "image_sha256": "f898de634a236b816a98fc358a0cbee3e148c27d76863d77b7a8642cea327b14",
+      "source_url": "https://img-3.pddpic.com/mms-material-img/2025-05-22/f8818b0b-0f70-44c3-8bd5-a3c3e8b32564.jpeg.a.jpeg?imageMogr2/quality/90/thumbnail/1300x9999%3E",
+      "raw_text": "粉色\nYntrosan",
+      "corrected_text": "",
+      "language": "zh-Hans,zh-Hant,en-US,ru-RU",
+      "method": "local_ocr",
+      "checked_at": "2026-10-19T12:06:27.074Z",
+      "findings": [
+        "本机 OCR 原文，尚未人工或 Codex 校正；品牌、规格、数字需对照原图。"
+      ]
+    },
+    {
+      "image_sha256": "c873b269a460008bd5bd8c9132b7f280b89cecd92a5ac8d1f29af008679c65ca",
+      "source_url": "https://img-3.pddpic.com/mms-material-img/2025-05-22/17bbf3ea-9f52-421c-8e2c-de6d2400625b.jpeg.a.jpeg?imageMogr2/quality/90/thumbnail/1300x9999%3E",
+      "raw_text": "蓝色\nAntrosan",
+      "corrected_text": "",
+      "language": "zh-Hans,zh-Hant,en-US,ru-RU",
+      "method": "local_ocr",
+      "checked_at": "2026-10-19T12:06:27.261Z",
+      "findings": [
+        "本机 OCR 原文，尚未人工或 Codex 校正；品牌、规格、数字需对照原图。"
+      ]
+    },
+    {
+      "image_sha256": "30cb30fa76d500de095a93f6fe7b7e95e18eaad1145ea74360c31811db02ab17",
+      "source_url": "https://img-3.pddpic.com/mms-material-img/2025-05-22/0a61cfee-85c4-4ff9-88a3-7c6d5d6bfa70.jpeg.a.jpeg?imageMogr2/quality/90/thumbnail/1300x9999%3E",
+      "raw_text": "绿色\nYntrosan",
+      "corrected_text": "",
+      "language": "zh-Hans,zh-Hant,en-US,ru-RU",
+      "method": "local_ocr",
+      "checked_at": "2026-10-19T12:06:27.458Z",
+      "findings": [
+        "本机 OCR 原文，尚未人工或 Codex 校正；品牌、规格、数字需对照原图。"
+      ]
+    }
+  ]
+}

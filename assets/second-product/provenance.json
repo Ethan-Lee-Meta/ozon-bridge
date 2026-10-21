@@ -1,0 +1,28 @@
+{
+  "tool": "内置 image_gen（非CLI）",
+  "reviewed_at": "2026-10-17T10:25:36.964Z",
+  "files": [
+    {
+      "original": "C:\\Users\\41513\\Downloads\\ChatGPT 图像 2026年10月16日 22_43_54-1.png",
+      "original_sha256": "f956429200c31459d91968b942babd9be9babceae85f84e1a038a0a4c45cdc3b",
+      "edited": "01-main.png",
+      "edited_sha256": "340665d31db924582f8fb93a6e64f26d06cd66bc863d612d916ee070d8ea50af",
+      "prompt": "01-main.prompt.txt"
+    },
+    {
+      "original": "C:\\Users\\41513\\Downloads\\ChatGPT 图像 2026年10月16日 22_43_58-5.png",
+      "original_sha256": "4119c19207258bc84b1040b092d7351cfb716b8976f44d61c94590cf1e518dd9",
+      "edited": "05-installed.png",
+      "edited_sha256": "bd15ac0422102a88c083e2829214216e987e33caef80f3ae624619a37834260a",
+      "prompt": "05-installed.prompt.txt"
+    },
+    {
+      "original": "C:\\Users\\41513\\Downloads\\ChatGPT 图像 2026年10月16日 22_44_00-6.png",
+      "original_sha256": "b662fae6d29401f91a5018536aadb1835f302a1f123df506d47ef89ce27a4616",
+      "edited": "06-window-detail.png",
+      "edited_sha256": "8b82427d4ad7481ff32254098d28bb3ce651a6e704752883badcc7e29e0eb838",
+      "prompt": "06-window-detail.prompt.txt"
+    }
+  ],
+  "claims": "用户提供的AI素材经编辑，不能视作真实实拍或尺寸/性能实测证据。最终OzonJPEG另存摘要于内容审核侧车。"
+}

@@ -1,0 +1,244 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "商品完整来源资料包 v1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "kind",
+    "batch_id",
+    "id",
+    "source_hash",
+    "source",
+    "supplemental_description",
+    "listing_context",
+    "image_text",
+    "content_markdown",
+    "prompt",
+    "guide",
+    "images",
+    "manifest"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "kind": {
+      "const": "product-source-bundle"
+    },
+    "batch_id": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "id": {
+      "type": "string",
+      "maxLength": 100
+    },
+    "source_hash": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "source": {
+      "type": "object",
+      "required": [
+        "url",
+        "title"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "url": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 12000
+        },
+        "images": {
+          "type": "array",
+          "maxItems": 40,
+          "items": {
+            "type": "string"
+          }
+        },
+        "specs": {
+          "type": "array",
+          "maxItems": 80,
+          "items": {
+            "type": "string"
+          }
+        },
+        "price": {
+          "type": "string"
+        },
+        "capturedAt": {
+          "type": "string"
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "supplemental_description": {
+      "type": "string",
+      "maxLength": 20000
+    },
+    "listing_context": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "image_text": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "kind",
+        "id",
+        "source_hash",
+        "records"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": "1.0"
+        },
+        "kind": {
+          "const": "product-image-text"
+        },
+        "id": {
+          "type": "string"
+        },
+        "source_hash": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "records": {
+          "type": "array",
+          "maxItems": 60,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "image_sha256",
+              "source_url",
+              "raw_text",
+              "corrected_text",
+              "language",
+              "method",
+              "checked_at",
+              "findings"
+            ],
+            "properties": {
+              "image_sha256": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{64}$"
+              },
+              "source_url": {
+                "type": "string",
+                "maxLength": 4096
+              },
+              "raw_text": {
+                "type": "string",
+                "maxLength": 16000
+              },
+              "corrected_text": {
+                "type": "string",
+                "maxLength": 16000
+              },
+              "language": {
+                "type": "string",
+                "maxLength": 80
+              },
+              "method": {
+                "enum": [
+                  "codex_visual",
+                  "manual",
+                  "local_ocr"
+                ]
+              },
+              "checked_at": {
+                "type": "string"
+              },
+              "findings": {
+                "type": "array",
+                "maxItems": 50,
+                "items": {
+                  "type": "string",
+                  "maxLength": 2000
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "content_markdown": {
+      "type": "string"
+    },
+    "prompt": {
+      "type": "string"
+    },
+    "guide": {
+      "type": "string"
+    },
+    "images": {
+      "type": "array",
+      "maxItems": 40,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "role",
+          "filename",
+          "sha256",
+          "bytes",
+          "media_type",
+          "source_url"
+        ],
+        "properties": {
+          "role": {
+            "enum": [
+              "source",
+              "supplemental",
+              "converted_reference"
+            ]
+          },
+          "filename": {
+            "type": "string",
+            "maxLength": 240
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "bytes": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "media_type": {
+            "type": "string"
+          },
+          "source_url": {
+            "type": "string",
+            "maxLength": 4096
+          },
+          "content_base64": {
+            "type": "string",
+            "maxLength": 14680064
+          }
+        }
+      }
+    },
+    "manifest": {
+      "type": "object"
+    }
+  }
+}

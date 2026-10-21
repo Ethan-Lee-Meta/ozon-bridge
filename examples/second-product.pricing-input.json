@@ -1,0 +1,112 @@
+{
+  "schema_version": "1.0",
+  "kind": "ozon-pricing",
+  "currency_code": "CNY",
+  "target_net_margin": 0.25,
+  "price_step": 0.01,
+  "note": "用户已确认店铺合同CNY，默认测算净利率25%、库存100，并允许说明依据的保守估算。该预算不是已发生结算，不保证实际净利。长条件包装未实测；留足体积重预算。",
+  "fixed_costs": {
+    "purchase": {
+      "amount": 53,
+      "currency_code": "CNY",
+      "basis": "真实所选无标四片电镀亮条款，券后47/券前53 CNY；用券前53作保守采购预算，不依赖优惠券。",
+      "source_urls": [
+        "https://mobile.yangkeduo.com/goods.html?goods_id=707642811520"
+      ],
+      "estimated": false
+    },
+    "domestic_shipping": {
+      "amount": 12,
+      "currency_code": "CNY",
+      "basis": "保守预留供应地浙江至宁波仓国内运费，未取得结算单。",
+      "source_urls": [],
+      "estimated": true
+    },
+    "packaging_handling": {
+      "amount": 12,
+      "currency_code": "CNY",
+      "basis": "四片长条易变形部件，长纸箱、护角、缓冲和打包人工预算；未取得报价。",
+      "source_urls": [],
+      "estimated": true
+    },
+    "cross_border_shipping": {
+      "amount": 260,
+      "currency_code": "CNY",
+      "basis": "保守估算：包装125×22×12cm，体积33L；除数5000时6.6kg、4000时8.25kg；按9kg计费预算，约28CNY/kg并加8CNY杂费=260。该28元是内部预算而非承运商报价，线路以实际仓库可用长件服务为准。",
+      "source_urls": [],
+      "estimated": true
+    },
+    "warehouse_fulfillment": {
+      "amount": 8,
+      "currency_code": "CNY",
+      "basis": "宁波仓操作/交接的保守单套预留，未取得报价。",
+      "source_urls": [],
+      "estimated": true
+    },
+    "other_fixed": {
+      "amount": 8,
+      "currency_code": "CNY",
+      "basis": "长件附加操作/耗材等未列费用预留，后续以真实账单替换，避免默认为零。",
+      "source_urls": [],
+      "estimated": true
+    }
+  },
+  "sale_rates": {
+    "platform_commission": {
+      "model": "flat",
+      "rate": 0.17,
+      "basis": "2026-10-17重查官方中国区佣金页，仍链接2025-12-01表；Full ChinaHK!A8828:Пефлектор для окон（Дефлектор），K/L/M分别12%/17%/17%，取跨档最大17%预算，不依赖临时汇率。",
+      "source_urls": [
+        "https://global-help.ozon.com/zh/commissions/ozon-fees/commissions/?region=CHN"
+      ],
+      "estimated": true
+    },
+    "payment_fx": {
+      "model": "flat",
+      "rate": 0.02,
+      "basis": "支付/收款换汇综合保守预留；不是店铺实际已确认费率。",
+      "source_urls": [],
+      "estimated": true
+    },
+    "tax": {
+      "model": "flat",
+      "rate": 0.03,
+      "basis": "按售价3%预留税费预算，非税务结论，实际按经营主体和结算更换。",
+      "source_urls": [],
+      "estimated": true
+    },
+    "promotion": {
+      "model": "flat",
+      "rate": 0.05,
+      "basis": "按售价5%预留推广预算，未自动开通付费推广。",
+      "source_urls": [],
+      "estimated": true
+    },
+    "after_sales_reserve": {
+      "model": "flat",
+      "rate": 0.05,
+      "basis": "按售价5%预留退换货、破损与损耗预算。",
+      "source_urls": [],
+      "estimated": true
+    },
+    "logistics_surcharge": {
+      "model": "flat",
+      "rate": 0.02,
+      "basis": "参考官方合作物流电子服务费2%（实际有卢布上下限），此处按2%全额保守预留，不冒充精确非线性账单。",
+      "source_urls": [
+        "https://global-help.ozon.com/zh/commissions/ozon-fees/partner-delivery-rates/?region=CHN"
+      ],
+      "estimated": true
+    },
+    "other_rate": {
+      "model": "flat",
+      "rate": 0,
+      "basis": "其他比例费用暂未识别；已在其他固定项及多个准备金中留预算，当前额外比例设0。",
+      "source_urls": [],
+      "estimated": true
+    }
+  },
+  "exchange_rates": [],
+  "product_id": "4053ac6d-3892-4c8d-8a27-5b3b0d2b7df6",
+  "source_hash": "15b16598efd45fe32582e0f28f9ce4a5e58fe0b123166aa77356d9a28f9d575c"
+}

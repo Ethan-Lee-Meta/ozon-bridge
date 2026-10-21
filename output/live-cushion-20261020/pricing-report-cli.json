@@ -1,0 +1,225 @@
+{
+  "schema_version": "1.0",
+  "kind": "ozon-pricing-report",
+  "product_id": "ecf73366-8b4c-481c-8122-2eefd10c33ad",
+  "source_hash": "c6248052fd433cdd2444a235ed3c586f8f79cfd1da7fa1f1e5d3f2cd8e85c577",
+  "currency_code": "CNY",
+  "target_net_margin": 0.25,
+  "margin_basis": "net_profit_over_actual_sale_price",
+  "price_step": 0.01,
+  "ready": false,
+  "price": null,
+  "estimated": false,
+  "formula": {
+    "general": "净利润(P)=P−每件固定成本−各项按实际售价扣费(P)；净利润(P)/P≥目标净利率",
+    "linear": "P=每件固定成本/(1−目标净利率−各项按售价费率合计)，在最终售价所在档位成立后向上舍入并复算",
+    "rounding": "按price_step向上舍入；分档区间为(min_exclusive,max_inclusive]；选择满足目标的最低有效售价。"
+  },
+  "fixed_costs": [
+    {
+      "id": "purchase",
+      "amount_original": null,
+      "currency_code": null,
+      "amount_in_pricing_currency": null,
+      "basis": "页面展示拼单价12.8元；未选择规格，灰色实际采购价未知。",
+      "source_urls": [],
+      "estimated": false
+    },
+    {
+      "id": "domestic_shipping",
+      "amount_original": null,
+      "currency_code": null,
+      "amount_in_pricing_currency": null,
+      "basis": "待填写实际每件成本；明确无此项时写0并说明。",
+      "source_urls": [],
+      "estimated": false
+    },
+    {
+      "id": "packaging_handling",
+      "amount_original": null,
+      "currency_code": null,
+      "amount_in_pricing_currency": null,
+      "basis": "待填写实际每件成本；明确无此项时写0并说明。",
+      "source_urls": [],
+      "estimated": false
+    },
+    {
+      "id": "cross_border_shipping",
+      "amount_original": null,
+      "currency_code": null,
+      "amount_in_pricing_currency": null,
+      "basis": "待填写实际每件成本；明确无此项时写0并说明。",
+      "source_urls": [],
+      "estimated": false
+    },
+    {
+      "id": "warehouse_fulfillment",
+      "amount_original": null,
+      "currency_code": null,
+      "amount_in_pricing_currency": null,
+      "basis": "待填写实际每件成本；明确无此项时写0并说明。",
+      "source_urls": [],
+      "estimated": false
+    },
+    {
+      "id": "other_fixed",
+      "amount_original": null,
+      "currency_code": null,
+      "amount_in_pricing_currency": null,
+      "basis": "待填写实际每件成本；明确无此项时写0并说明。",
+      "source_urls": [],
+      "estimated": false
+    }
+  ],
+  "sale_rates": [
+    {
+      "id": "platform_commission",
+      "model": "flat",
+      "rate": null,
+      "amount": null,
+      "selected_tier": null,
+      "basis": "待核对实际按售价扣费比例；明确无此项时写0并说明。",
+      "source_urls": [],
+      "estimated": false
+    },
+    {
+      "id": "payment_fx",
+      "model": "flat",
+      "rate": null,
+      "amount": null,
+      "selected_tier": null,
+      "basis": "待核对实际按售价扣费比例；明确无此项时写0并说明。",
+      "source_urls": [],
+      "estimated": false
+    },
+    {
+      "id": "tax",
+      "model": "flat",
+      "rate": null,
+      "amount": null,
+      "selected_tier": null,
+      "basis": "待核对实际按售价扣费比例；明确无此项时写0并说明。",
+      "source_urls": [],
+      "estimated": false
+    },
+    {
+      "id": "promotion",
+      "model": "flat",
+      "rate": null,
+      "amount": null,
+      "selected_tier": null,
+      "basis": "待核对实际按售价扣费比例；明确无此项时写0并说明。",
+      "source_urls": [],
+      "estimated": false
+    },
+    {
+      "id": "after_sales_reserve",
+      "model": "flat",
+      "rate": null,
+      "amount": null,
+      "selected_tier": null,
+      "basis": "待核对实际按售价扣费比例；明确无此项时写0并说明。",
+      "source_urls": [],
+      "estimated": false
+    },
+    {
+      "id": "logistics_surcharge",
+      "model": "flat",
+      "rate": null,
+      "amount": null,
+      "selected_tier": null,
+      "basis": "待核对实际按售价扣费比例；明确无此项时写0并说明。",
+      "source_urls": [],
+      "estimated": false
+    },
+    {
+      "id": "other_rate",
+      "model": "flat",
+      "rate": null,
+      "amount": null,
+      "selected_tier": null,
+      "basis": "待核对实际按售价扣费比例；明确无此项时写0并说明。",
+      "source_urls": [],
+      "estimated": false
+    }
+  ],
+  "exchange_rates_used": [],
+  "totals": {
+    "fixed_costs": null,
+    "sale_rate_sum": null,
+    "total_cost": null,
+    "net_profit": null,
+    "net_margin": null,
+    "markup_over_cost": null
+  },
+  "missing_fields": [
+    "fixed_costs.purchase.amount",
+    "fixed_costs.domestic_shipping.amount",
+    "fixed_costs.packaging_handling.amount",
+    "fixed_costs.cross_border_shipping.amount",
+    "fixed_costs.warehouse_fulfillment.amount",
+    "fixed_costs.other_fixed.amount",
+    "sale_rates.platform_commission.rate",
+    "sale_rates.payment_fx.rate",
+    "sale_rates.tax.rate",
+    "sale_rates.promotion.rate",
+    "sale_rates.after_sales_reserve.rate",
+    "sale_rates.logistics_surcharge.rate",
+    "sale_rates.other_rate.rate"
+  ],
+  "issues": [
+    {
+      "field": "fixed_costs.purchase.amount",
+      "message": "成本未知；明确没有此项才能填写0。"
+    },
+    {
+      "field": "fixed_costs.domestic_shipping.amount",
+      "message": "成本未知；明确没有此项才能填写0。"
+    },
+    {
+      "field": "fixed_costs.packaging_handling.amount",
+      "message": "成本未知；明确没有此项才能填写0。"
+    },
+    {
+      "field": "fixed_costs.cross_border_shipping.amount",
+      "message": "成本未知；明确没有此项才能填写0。"
+    },
+    {
+      "field": "fixed_costs.warehouse_fulfillment.amount",
+      "message": "成本未知；明确没有此项才能填写0。"
+    },
+    {
+      "field": "fixed_costs.other_fixed.amount",
+      "message": "成本未知；明确没有此项才能填写0。"
+    },
+    {
+      "field": "sale_rates.platform_commission.rate",
+      "message": "实际费率未知；明确无此项才填写0。"
+    },
+    {
+      "field": "sale_rates.payment_fx.rate",
+      "message": "实际费率未知；明确无此项才填写0。"
+    },
+    {
+      "field": "sale_rates.tax.rate",
+      "message": "实际费率未知；明确无此项才填写0。"
+    },
+    {
+      "field": "sale_rates.promotion.rate",
+      "message": "实际费率未知；明确无此项才填写0。"
+    },
+    {
+      "field": "sale_rates.after_sales_reserve.rate",
+      "message": "实际费率未知；明确无此项才填写0。"
+    },
+    {
+      "field": "sale_rates.logistics_surcharge.rate",
+      "message": "实际费率未知；明确无此项才填写0。"
+    },
+    {
+      "field": "sale_rates.other_rate.rate",
+      "message": "实际费率未知；明确无此项才填写0。"
+    }
+  ],
+  "warnings": []
+}

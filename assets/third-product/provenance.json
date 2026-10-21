@@ -1,0 +1,37 @@
+{
+  "schema_version": "1.0",
+  "kind": "asset-provenance",
+  "tool": "内置 image_gen（非 CLI）",
+  "mode": "edit",
+  "source_product_url": "https://mobile.yangkeduo.com/goods2.html?goods_id=981119571241",
+  "source_variant": "组合2：主刷1个、白色边刷2个、滤网2个、拖布2片，共7件",
+  "source_variant_price": {"amount": "24.00", "currency_code": "CNY", "role": "采购规格观察值，不是Ozon售价"},
+  "original": {
+    "url": "https://img.pddpic.com/mms-goods-image/2026-07-24/8d8b2e5f-bdc6-4611-94ae-b0892a59a283.png.a.jpeg",
+    "local_path_at_edit": "C:/Users/41513/Documents/Codex/2026-10-15/hello/work/ozon-third/combination2-original.jpg",
+    "sha256": "19ef295968ff5d8afdfda6862b62b6425e74bb901d8da8700b41d514d0d94825",
+    "width": 800,
+    "height": 800,
+    "bytes": 66041,
+    "included_in_release": false
+  },
+  "edited": {
+    "file": "01-main.png",
+    "sha256": "1ae37febd2a8ff3adceb23f78b589b4ee43dacd0909f79978b9330f1e9eed511",
+    "width": 1086,
+    "height": 1448,
+    "bytes": 1508396,
+    "prompt": "01-main.prompt.txt",
+    "prompt_record_type": "reconstructed_from_execution_handoff_not_verbatim",
+    "created_local_date": "2026-10-17",
+    "reviewed_local_date": "2026-10-18",
+    "timezone": "Asia/Shanghai",
+    "review_scope": "已实际查看本地原图与PNG：1滚刷、2白色三臂边刷、2滤网、2灰色半圆拖布；未见文字、水印、平台信息、牌照或履约承诺。未进行实物、尺寸、接口或装机验证。"
+  },
+  "limitations": [
+    "AI编辑图，不能作为真实实拍、尺寸/重量、材质/性能或适配实测证据。",
+    "图片清理不证明实物无品牌；无品牌实物依据另行记录。",
+    "原始调用逐字提示词未保留；附提示词是根据执行交接重建的编辑要求。",
+    "最终Ozon托管/转码文件须另行查看并按其实际字节摘要填入内容审核侧车；此处PNG摘要不替代最终JPEG摘要。"
+  ]
+}

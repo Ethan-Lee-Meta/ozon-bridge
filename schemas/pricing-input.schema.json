@@ -1,0 +1,298 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "商品桥单件净利率定价输入 v1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "kind",
+    "currency_code",
+    "fixed_costs",
+    "sale_rates",
+    "exchange_rates"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "kind": {
+      "const": "ozon-pricing"
+    },
+    "currency_code": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "明确的货币代码；未知用 null。不是网页上的货币符号。"
+    },
+    "product_id": {
+      "type": "string",
+      "maxLength": 200
+    },
+    "source_hash": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "target_net_margin": {
+      "type": "number",
+      "minimum": 0,
+      "default": 0.25,
+      "description": "净利润/实际售价；0.25 表示25%，不是成本加价率。必须小于1。"
+    },
+    "price_step": {
+      "type": "number",
+      "minimum": 0,
+      "default": 0.01,
+      "description": "向上舍入步长，必须是正的整分金额，例如0.01、0.1、1。"
+    },
+    "note": {
+      "type": "string",
+      "maxLength": 2000
+    },
+    "fixed_costs": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "purchase",
+        "domestic_shipping",
+        "packaging_handling",
+        "cross_border_shipping",
+        "warehouse_fulfillment",
+        "other_fixed"
+      ],
+      "properties": {
+        "purchase": {
+          "$ref": "#/$defs/fixed"
+        },
+        "domestic_shipping": {
+          "$ref": "#/$defs/fixed"
+        },
+        "packaging_handling": {
+          "$ref": "#/$defs/fixed"
+        },
+        "cross_border_shipping": {
+          "$ref": "#/$defs/fixed"
+        },
+        "warehouse_fulfillment": {
+          "$ref": "#/$defs/fixed"
+        },
+        "other_fixed": {
+          "$ref": "#/$defs/fixed"
+        }
+      }
+    },
+    "sale_rates": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "platform_commission",
+        "payment_fx",
+        "tax",
+        "promotion",
+        "after_sales_reserve",
+        "logistics_surcharge",
+        "other_rate"
+      ],
+      "properties": {
+        "platform_commission": {
+          "$ref": "#/$defs/rate"
+        },
+        "payment_fx": {
+          "$ref": "#/$defs/rate"
+        },
+        "tax": {
+          "$ref": "#/$defs/rate"
+        },
+        "promotion": {
+          "$ref": "#/$defs/rate"
+        },
+        "after_sales_reserve": {
+          "$ref": "#/$defs/rate"
+        },
+        "logistics_surcharge": {
+          "$ref": "#/$defs/rate"
+        },
+        "other_rate": {
+          "$ref": "#/$defs/rate"
+        }
+      }
+    },
+    "exchange_rates": {
+      "type": "array",
+      "maxItems": 30,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "from",
+          "to",
+          "rate",
+          "basis",
+          "source_urls",
+          "estimated"
+        ],
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "rate": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "basis": {
+            "type": "string",
+            "maxLength": 1200
+          },
+          "source_urls": {
+            "type": "array",
+            "maxItems": 6,
+            "items": {
+              "type": "string",
+              "maxLength": 2048
+            }
+          },
+          "estimated": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "fixed": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "amount",
+        "currency_code",
+        "basis",
+        "source_urls",
+        "estimated"
+      ],
+      "properties": {
+        "amount": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "currency_code": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "明确的货币代码；未知用 null。不是网页上的货币符号。"
+        },
+        "basis": {
+          "type": "string",
+          "maxLength": 1200
+        },
+        "source_urls": {
+          "type": "array",
+          "maxItems": 6,
+          "items": {
+            "type": "string",
+            "maxLength": 2048
+          }
+        },
+        "estimated": {
+          "type": "boolean"
+        }
+      }
+    },
+    "rate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "model",
+        "rate",
+        "basis",
+        "source_urls",
+        "estimated"
+      ],
+      "properties": {
+        "model": {
+          "enum": [
+            "flat",
+            "tiered",
+            "nonlinear"
+          ],
+          "description": "flat/tiered 均严格按最终实际售价计费。非此基数或存在最低/最高费额等用nonlinear，当前拒绝自动定价。"
+        },
+        "rate": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "basis": {
+          "type": "string",
+          "maxLength": 1200
+        },
+        "source_urls": {
+          "type": "array",
+          "maxItems": 6,
+          "items": {
+            "type": "string",
+            "maxLength": 2048
+          }
+        },
+        "estimated": {
+          "type": "boolean"
+        },
+        "tier_currency_code": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "明确的货币代码；未知用 null。不是网页上的货币符号。"
+        },
+        "tiers": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "min_exclusive",
+              "max_inclusive",
+              "rate"
+            ],
+            "properties": {
+              "min_exclusive": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "max_inclusive": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "rate": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

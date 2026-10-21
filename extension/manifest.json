@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "拼多多 → Ozon 本机采集助手",
+  "version": "2.0.0",
+  "description": "手动采集当前拼多多商品页，预览并发送到本机 Ozon 工作台，或导出固定格式资料包。",
+  "permissions": ["activeTab", "scripting", "storage", "alarms"],
+  "host_permissions": ["http://127.0.0.1:47831/*", "https://*.yangkeduo.com/*", "https://*.pinduoduo.com/*", "https://*.pdd.com/*"],
+  "background": { "service_worker": "background.mjs", "type": "module" },
+  "action": { "default_popup": "popup.html", "default_title": "采集当前拼多多商品" },
+  "content_security_policy": { "extension_pages": "script-src 'self'; object-src 'self'" }
+}

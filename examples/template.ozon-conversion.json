@@ -1,0 +1,39 @@
+{
+  "schema_version": "1.0",
+  "kind": "ozon-conversion",
+  "batch_id": "REPLACE-WITH-EXPORTED-BATCH-ID",
+  "products": [
+    {
+      "id": "REPLACE-WITH-PRODUCT-ID",
+      "source_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "draft": {
+        "offer_id": "PDD-YOUR-PRODUCT",
+        "name": "",
+        "description": "",
+        "price": null,
+        "currency_code": "RUB",
+        "description_category_id": null,
+        "type_id": null,
+        "depth": null,
+        "width": null,
+        "height": null,
+        "dimension_unit": "mm",
+        "weight": null,
+        "weight_unit": "g",
+        "images": [],
+        "attributes": [],
+        "parameter_evidence": {},
+        "missing_fields": [
+          "price",
+          "description_category_id",
+          "type_id",
+          "depth",
+          "width",
+          "height",
+          "weight",
+          "category_required_attributes"
+        ]
+      }
+    }
+  ]
+}

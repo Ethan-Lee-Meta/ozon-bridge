@@ -1,0 +1,8 @@
+{
+  "schema_version": "1.0",
+  "kind": "product-supplemental",
+  "id": "REPLACE-WITH-PRODUCT-ID",
+  "source_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+  "description": "补充参考介绍；请从当前商品下载实际模板，保留商品ID和source_hash。",
+  "images": []
+}

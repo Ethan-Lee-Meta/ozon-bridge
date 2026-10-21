@@ -1,0 +1,276 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "商品桥俄罗斯发布上下文 v1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "kind",
+    "id",
+    "source_hash",
+    "product_type",
+    "procurement",
+    "market",
+    "fitment"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "kind": {
+      "const": "product-listing-context"
+    },
+    "id": {
+      "type": "string",
+      "maxLength": 100
+    },
+    "source_hash": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "product_type": {
+      "enum": [
+        "generic",
+        "automotive"
+      ]
+    },
+    "procurement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "search_terms",
+        "source_urls"
+      ],
+      "properties": {
+        "search_terms": {
+          "type": "array",
+          "maxItems": 30,
+          "items": {
+            "type": "string",
+            "maxLength": 2048
+          }
+        },
+        "source_urls": {
+          "type": "array",
+          "maxItems": 30,
+          "items": {
+            "type": "string",
+            "maxLength": 2048
+          }
+        }
+      }
+    },
+    "market": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "evidence",
+        "checked_at"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "pending",
+            "verified",
+            "blocked"
+          ]
+        },
+        "evidence": {
+          "type": "array",
+          "maxItems": 30,
+          "items": {
+            "type": "string",
+            "maxLength": 2048
+          }
+        },
+        "checked_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "fitment": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "checked_at",
+        "evidence",
+        "cn",
+        "ru"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "pending",
+            "verified",
+            "blocked"
+          ]
+        },
+        "evidence": {
+          "type": "array",
+          "maxItems": 30,
+          "items": {
+            "type": "string",
+            "maxLength": 2048
+          }
+        },
+        "checked_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cn": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "brand",
+            "model",
+            "generation",
+            "year_from",
+            "year_to",
+            "body",
+            "facelift"
+          ],
+          "properties": {
+            "brand": {
+              "type": "string",
+              "maxLength": 500
+            },
+            "model": {
+              "type": "string",
+              "maxLength": 500
+            },
+            "generation": {
+              "type": "string",
+              "maxLength": 500
+            },
+            "year_from": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 1886
+            },
+            "year_to": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 1886
+            },
+            "body": {
+              "type": "string",
+              "maxLength": 500
+            },
+            "facelift": {
+              "type": "string",
+              "maxLength": 500
+            }
+          }
+        },
+        "ru": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "brand",
+            "model",
+            "generation",
+            "year_from",
+            "year_to",
+            "body",
+            "facelift"
+          ],
+          "properties": {
+            "brand": {
+              "type": "string",
+              "maxLength": 500
+            },
+            "model": {
+              "type": "string",
+              "maxLength": 500
+            },
+            "generation": {
+              "type": "string",
+              "maxLength": 500
+            },
+            "year_from": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 1886
+            },
+            "year_to": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 1886
+            },
+            "body": {
+              "type": "string",
+              "maxLength": 500
+            },
+            "facelift": {
+              "type": "string",
+              "maxLength": 500
+            }
+          }
+        }
+      }
+    },
+    "ozon_reference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sku",
+        "product_id",
+        "product_url",
+        "verified_at",
+        "source"
+      ],
+      "properties": {
+        "sku": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^\\d+$",
+          "maxLength": 200
+        },
+        "product_id": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "product_url": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 2048
+        },
+        "verified_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "type": "string",
+          "maxLength": 2048
+        }
+      }
+    }
+  }
+}

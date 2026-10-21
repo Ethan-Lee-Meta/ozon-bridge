@@ -1,0 +1,145 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "商品桥卖家后台发布核对记录 v1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "kind",
+    "id",
+    "source_hash",
+    "draft_sha256",
+    "offer_id",
+    "price",
+    "currency_code",
+    "action",
+    "confirmation",
+    "checked_at",
+    "evidence",
+    "proof_files",
+    "ozon_product_id",
+    "ozon_sku",
+    "product_url"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "kind": {
+      "const": "ozon-manual-publication"
+    },
+    "id": {
+      "type": "string",
+      "maxLength": 100
+    },
+    "source_hash": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "draft_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "offer_id": {
+      "type": "string",
+      "maxLength": 50
+    },
+    "price": {
+      "type": "string",
+      "pattern": "^\\d+(?:\\.\\d+)?$",
+      "maxLength": 100
+    },
+    "currency_code": {
+      "type": "string",
+      "pattern": "^[A-Z]{3}$"
+    },
+    "action": {
+      "enum": [
+        "record_unknown",
+        "record_verified",
+        "verified_not_created"
+      ]
+    },
+    "confirmation": {
+      "enum": [
+        "RECORD_UNCERTAIN_SELLER_UI_ATTEMPT",
+        "RECORD_VERIFIED_SELLER_UI_PUBLICATION",
+        "NOT_CREATED_VERIFIED_IN_SELLER_UI"
+      ]
+    },
+    "checked_at": {
+      "type": "string",
+      "maxLength": 100
+    },
+    "evidence": {
+      "type": "string",
+      "maxLength": 4000
+    },
+    "proof_files": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 20,
+      "items": {
+        "type": "string",
+        "maxLength": 200
+      }
+    },
+    "ozon_product_id": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1
+    },
+    "ozon_sku": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[1-9]\\d*$",
+      "maxLength": 30
+    },
+    "product_url": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 2048
+    },
+    "sale_status": {
+      "enum": [
+        "unknown",
+        "pending",
+        "on_sale",
+        "not_on_sale"
+      ]
+    },
+    "stock": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "required": [
+        "quantity",
+        "warehouse_id",
+        "warehouse_name"
+      ],
+      "properties": {
+        "quantity": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "warehouse_id": {
+          "type": "string",
+          "pattern": "^[1-9]\\d*$",
+          "maxLength": 30
+        },
+        "warehouse_name": {
+          "type": "string",
+          "maxLength": 200
+        }
+      }
+    }
+  }
+}

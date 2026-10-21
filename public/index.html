@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>商品桥 · 拼多多 → Ozon</title>
+  <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/workbench.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="#workspace" aria-label="商品桥首页"><span class="brand-symbol">桥</span><span>商品桥<small>PRODUCT BRIDGE</small></span></a>
+    <div class="sidebar-label">跨境商品工作台</div>
+    <nav aria-label="主导航">
+      <button class="nav-item active" data-view="workspace"><span class="nav-icon">▦</span> 商品工作台 <span class="nav-count" id="nav-count">0</span></button>
+      <button class="nav-item" data-view="codex"><span class="nav-icon">↗</span> Codex 内容转换</button>
+      <button class="nav-item" data-view="rules"><span class="nav-icon">✓</span> 俄罗斯规则与采购追溯</button>
+      <button class="nav-item" data-view="settings"><span class="nav-icon">⚙</span> Ozon 与采集设置</button>
+      <button class="nav-item" data-view="help"><span class="nav-icon">?</span> 使用指南</button>
+    </nav>
+    <div class="sidebar-bottom"><div class="local-dot"></div><div>数据保存在本机<small>采集 · 转换 · 检查 · 提交</small></div></div>
+  </aside>
+  <main>
+    <header class="topbar"><div class="breadcrumb">工作空间 <span>/</span> <strong id="breadcrumb">商品工作台</strong></div><div class="topbar-meta"><span class="connection" id="connection">连接本机服务…</span><button class="icon-button" data-action="refresh" title="刷新数据" aria-label="刷新数据">↻</button></div></header>
+    <div id="app" aria-busy="true"><div class="initial-loading"><span class="spinner"></span>正在打开本机工作台…</div></div>
+    <footer class="app-footer"><span>商品桥 · LOCAL WORKSPACE</span><span>手动与自动共用流程 · 输出可检查</span></footer>
+  </main>
+  <dialog id="manual-dialog" class="dialog medium"><form id="manual-form"><div class="dialog-heading"><div><div class="eyebrow">NEW PRODUCT</div><h2>手动录入商品</h2></div><button type="button" class="icon-button" data-close="manual-dialog" aria-label="关闭">×</button></div><p class="muted">采集插件之外，也可以粘贴商品资料。未确认的信息可以留空。</p><div class="form-grid"><label class="full">拼多多商品链接<input name="url" type="url" placeholder="https://mobile.yangkeduo.com/goods.html?..." required></label><label class="full">商品标题<input name="title" maxlength="300" required placeholder="保留来源标题，稍后交给 Codex 本地化"></label><label>来源价格（元，仅参考）<input name="price" type="text" placeholder="例如 29.90"></label><label>商品规格<textarea name="specs" rows="3" placeholder="每行一项，例如：材质：不锈钢"></textarea></label><label class="full">商品介绍<textarea name="description" rows="4" maxlength="12000" placeholder="粘贴页面中的介绍或参数"></textarea></label><label class="full">商品图片地址<textarea name="images" rows="4" placeholder="每行一个 https:// 图片地址"></textarea></label></div><div class="dialog-footer"><button type="button" class="button secondary" data-close="manual-dialog">取消</button><button class="button primary" type="submit">保存到工作台</button></div></form></dialog>
+  <dialog id="import-dialog" class="dialog medium"><form id="import-form"><div class="dialog-heading"><div><div class="eyebrow" id="import-eyebrow">IMPORT SOURCE</div><h2 id="import-title">导入采集资料</h2></div><button type="button" class="icon-button" data-close="import-dialog" aria-label="关闭">×</button></div><label class="field-label" for="import-kind">文件类型</label><select id="import-kind"><option value="source">采集资料 · pdd-source</option><option value="conversion-bundle">完整 Codex 转换包 · ozon-conversion-bundle</option><option value="conversion">单独文案 · ozon-conversion</option><option value="content-review">内容审核 · ozon-content-review</option><option value="manual-publication">后台核对回执 · ozon-manual-publication</option></select><p class="muted import-description" id="import-description"></p><div class="import-template"><span>固定格式 · v1.0 JSON</span><a id="import-template-link" href="/api/templates/source" download>下载格式模板 ↗</a></div><label class="file-drop">选择 JSON 文件<input id="json-file" type="file" accept=".json,application/json"><span id="file-name">或直接在下方粘贴 JSON 内容</span></label><label class="field-label" for="import-json">JSON 内容</label><textarea id="import-json" class="code-input" rows="13" spellcheck="false" required></textarea><div class="inline-error" id="import-error" role="alert" hidden></div><div class="dialog-footer"><button type="button" class="button secondary" data-close="import-dialog">取消</button><button class="button primary" type="submit">检查格式并导入</button></div></form></dialog>
+  <dialog id="product-dialog" class="dialog wide"><form id="product-form"><div class="dialog-heading"><div><div class="eyebrow">PRODUCT DETAILS</div><h2>商品资料与转换结果</h2></div><button type="button" class="icon-button" data-close="product-dialog" aria-label="关闭">×</button></div><div id="product-editor"></div><div class="dialog-footer"><button type="button" class="button danger-ghost" data-action="delete-current">删除商品</button><div class="spacer"></div><button type="button" class="button secondary" data-close="product-dialog">取消</button><button type="submit" class="button primary">保存修改</button></div></form></dialog>
+  <dialog id="listing-context-dialog" class="dialog wide"><form id="listing-context-form"><div class="dialog-heading"><div><div class="eyebrow">LOCAL PROCUREMENT & RUSSIA EVIDENCE</div><h2>采购追溯与俄罗斯适用性</h2></div><button type="button" class="icon-button" data-close="listing-context-dialog" aria-label="关闭">×</button></div><div id="listing-context-fields"></div><div class="dialog-footer"><button type="button" class="button secondary" data-close="listing-context-dialog">取消</button><div class="spacer"></div><button type="submit" id="save-listing-context" class="button primary" disabled>保存本机采购与核实记录</button></div></form></dialog>
+  <dialog id="review-dialog" class="dialog wide"><div class="dialog-heading"><div><div class="eyebrow">REVIEW BEFORE SUBMISSION</div><h2>检查 Ozon 提交内容</h2></div><button class="icon-button" data-close="review-dialog" aria-label="关闭">×</button></div><div id="review-body"></div><div class="dialog-footer"><button class="button secondary" data-close="review-dialog">返回修改</button><div class="spacer"></div><button class="button primary" id="submit-ozon" data-action="submit-ozon" disabled>确认提交至 Ozon</button></div></dialog>
+  <dialog id="materials-dialog" class="dialog wide"><div class="dialog-heading"><div><div class="eyebrow">PRODUCT MATERIALS</div><h2>完整资料与图片文字</h2></div><button type="button" class="icon-button" data-close="materials-dialog" aria-label="关闭">×</button></div><div id="materials-body"></div><div class="dialog-footer"><button type="button" class="button secondary" data-close="materials-dialog">关闭</button></div></dialog>
+  <div class="toast-stack" id="toasts" aria-live="polite"></div>
+</body>
+</html>

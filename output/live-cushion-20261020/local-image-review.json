@@ -1,0 +1,49 @@
+{
+  "checked_at": "2026-10-19T22:42:53.354Z",
+  "method": "codex_visual",
+  "scope": "本机成品逐张目视复核，不等于公开URL或平台审核",
+  "images": [
+    {
+      "filename": "01-main.png",
+      "sha256": "4dd1c8dd436f7137bbe6d84408832c22a3b33bbdc6bd3d27a8878ec80bfe74a6",
+      "status": "passed",
+      "visible_text": "无文字；白底灰色坐垫，无可见品牌。",
+      "watermark": false,
+      "other_brand": false,
+      "shop_platform": false,
+      "shipping_promise": false,
+      "return_promise": false,
+      "license_plate": false
+    },
+    {
+      "filename": "02-office-ru.png",
+      "sha256": "fc2bb5b01fdfdf9f244ef85c7231bdba0f0ccab3f3d7161a602dbf94e76ed7c9",
+      "status": "passed",
+      "visible_text": "Для работы и учёбы；Пример использования. Кресло в комплект не входит.",
+      "watermark": false,
+      "other_brand": false,
+      "shop_platform": false,
+      "shipping_promise": false,
+      "return_promise": false,
+      "license_plate": false
+    },
+    {
+      "filename": "03-detail-ru.png",
+      "sha256": "1c649087d25debe99f0087d414eb9cf1b66f8f8f89c46cc6eccc2ad5f5afd3f8",
+      "status": "passed",
+      "visible_text": "Подушка для сидения；Серый цвет；Кресло в комплект не входит.",
+      "watermark": false,
+      "other_brand": false,
+      "shop_platform": false,
+      "shipping_promise": false,
+      "return_promise": false,
+      "license_plate": false
+    }
+  ],
+  "rejected": [
+    {
+      "generated_file": "exec-47c165bb-8aae-4ab1-958f-186a3766d076.png",
+      "reason": "首版细节图生成了原图无法确认的侧缝和较粗面料，已弃用并重新生成。"
+    }
+  ]
+}

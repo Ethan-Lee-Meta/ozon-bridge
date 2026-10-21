@@ -1,0 +1,164 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import os from 'node:os';
+import path from 'node:path';
+import { mkdtemp, rm, writeFile, readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { createApp } from '../server.mjs';
+import { recognizeImages } from '../lib/local-ocr.mjs';
+import { blankDraft } from '../lib/formats.mjs';
+import { pendingContentReview, textPolicyFindings } from '../lib/content-policy.mjs';
+import { publicationSummary } from '../lib/publication.mjs';
+import { validateMediaConfig, publicMediaConfig, uploadMedia } from '../lib/media-host.mjs';
+
+const png=Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489','hex');
+const sha=createHash('sha256').update(png).digest('hex');
+const source={url:'https://mobile.yangkeduo.com/goods.html?goods_id=1234567',title:'测试原始商品',description:'供应商说明',images:['https://img.pddpic.com/workflow.png'],specs:['红色'],price:'20'};
+async function fixture(t,overrides={}){
+  const directory=await mkdtemp(path.join(os.tmpdir(),'bridge-workflow-test-'));
+  const {ozonOptions={fetchImpl:async()=>{throw new Error('Live Ozon forbidden');}},...workflowOverrides}=overrides;
+  let imageCalls=0;
+  const app=await createApp({directory,port:0,imageOptions:{fetchImpl:async()=>{imageCalls++;return new Response(png,{headers:{'Content-Type':'image/png'}});}},ozonOptions,workflowOptions:{ocrOptions:{capability:{available:true,engine:'test'},runner:async()=>({text:'规格：红色',languages:['zh-Hans']})},...workflowOverrides}});
+  await app.listen();
+  t.after(async()=>{await app.close();assert.ok(path.basename(directory).startsWith('bridge-workflow-test-'));await rm(directory,{recursive:true,force:true});});
+  const base=`http://127.0.0.1:${app.port}`,session=await fetch(base+'/api/state').then(r=>r.json());
+  async function request(route,body,headers={}){
+    const response=await fetch(base+route,{method:body===undefined?'GET':'POST',headers:{'Content-Type':'application/json','X-App-Token':session.csrfToken,...headers},...(body===undefined?{}:{body:JSON.stringify(body)})});
+    const text=await response.text();let data;try{data=JSON.parse(text);}catch{data=text;}return {status:response.status,data};
+  }
+  async function capture(){return (await request('/api/capture',source)).data.product;}
+  return {app,request,capture,directory,base,session,get imageCalls(){return imageCalls;}};
+}
+
+test('link jobs require supported URLs, paired extension lease and matching goods; completion prepares images and local OCR',async t=>{
+  const f=await fixture(t);
+  assert.equal((await f.request('/api/capture-jobs',{url:'https://evil.example/goods.html?goods_id=1'})).status,400);
+  const job=(await f.request('/api/capture-jobs',{url:source.url})).data.job;
+  const unauth=await fetch(f.base+'/api/extension/claim',{method:'POST',headers:{'Content-Type':'application/json',Origin:'chrome-extension://'+'a'.repeat(32)},body:'{}'});
+  assert.equal(unauth.status,403);
+  const extension={'X-App-Token':'',Authorization:`Bearer ${f.session.settings.pairToken}`,Origin:'chrome-extension://'+'a'.repeat(32)};
+  const claimed=await f.request('/api/extension/claim',{},extension);assert.equal(claimed.status,200);assert.equal(claimed.data.job.id,job.id);
+  assert.equal((await f.request(`/api/extension/capture/${job.id}`,{lease:claimed.data.job.lease,source:{...source,url:source.url.replace('1234567','7654321')}},extension)).status,409);
+  const done=await f.request(`/api/extension/capture/${job.id}`,{lease:claimed.data.job.lease,source},extension);assert.equal(done.status,200,JSON.stringify(done.data));
+  await f.app.workflow.waitForIdle();
+  const p=f.app.store.state.products[0];assert.equal(p.imageText.records[0].raw_text,'规格：红色');assert.equal(p.imageText.records[0].corrected_text,'');assert.equal(p.imageText.records[0].method,'local_ocr');
+  assert.equal(f.app.store.state.workflowTasks[0].status,'completed');assert.equal(f.imageCalls,1,'second export reuses verified downloaded bytes');
+  const again=await f.request(`/api/extension/capture/${job.id}`,{lease:claimed.data.job.lease,source},extension);assert.equal(again.status,409);
+  const wf=(await f.request('/api/workflow')).data;assert.equal(wf.extension.connected,true);assert.equal(wf.captures[0].lease,undefined);assert.equal(JSON.stringify(wf).includes(f.session.settings.pairToken),false);
+});
+
+test('prepare exposes partial OCR failure and preserves original evidence',async t=>{
+  const f=await fixture(t,{ocrOptions:{capability:{available:true,engine:'test'},runner:async()=>{throw new Error('Image unreadable');}}});
+  const p=await f.capture();const started=await f.request(`/api/products/${p.id}/prepare`,{});assert.equal(started.status,200);
+  await f.app.workflow.waitForIdle();
+  const task=f.app.store.state.workflowTasks[0];assert.equal(task.status,'needs_attention');assert.equal(task.output.ocr.recognized,0);assert.equal(task.output.ocr.errors.length,1);assert.deepEqual(f.app.store.state.products[0].source.images,source.images);
+});
+
+test('handoff freezes user prompt, includes real files/schema, and batch load reads complete image bundle',async t=>{
+  const f=await fixture(t),p=await f.capture();
+  assert.equal((await f.request('/api/prompts',{instructions:'使用真实厨房场景',reason:'测试保存'})).status,200);
+  const handoff=await f.request(`/api/products/${p.id}/codex`,{mode:'manual',ui_check:true});assert.equal(handoff.status,200,JSON.stringify(handoff.data));
+  const batch=handoff.data.batch,folder=path.dirname(batch.inputPath);
+  assert.match(await readFile(batch.promptPath,'utf8'),/使用真实厨房场景/);assert.match(await readFile(batch.promptPath,'utf8'),/不得为通过校验降低规则/);
+  assert.equal(JSON.parse(await readFile(path.join(folder,'conversion-bundle.schema.json'),'utf8')).title,'Ozon 完整转换结果包 v1.0');
+  await f.request('/api/prompts',{instructions:'后来新的要求',reason:'再次修改'});
+  assert.doesNotMatch(await readFile(batch.promptPath,'utf8'),/后来新的要求/);
+  const draft={...blankDraft(p.id),name:'Товар',description:'Описание товара'};
+  const bundle={schema_version:'1.0',kind:'ozon-conversion-bundle',batch_id:batch.id,products:[{id:p.id,source_hash:p.sourceHash,draft,images:[{filename:'edited.png',sha256:sha,content_base64:png.toString('base64')}],content_review:pendingContentReview({...p,draft}),notes:'待托管和审核'}]};
+  await writeFile(batch.bundleResultPath,JSON.stringify(bundle));
+  const result=await f.request(`/api/batches/${batch.id}/load-result`,{});assert.equal(result.status,200,JSON.stringify(result.data));assert.equal(result.data.assets,1);assert.equal(f.app.store.state.products[0].convertedImages.length,1);
+});
+
+test('automatic Codex roundtrip uses the same importer, preserves pending image hosting, and versions prompt improvements',async t=>{
+  let f;
+  f=await fixture(t,{codexOptions:{capability:{available:true,executable:'mock'},run:async({cwd})=>{
+    const input=JSON.parse(await readFile(path.join(cwd,'codex-input.json'),'utf8')),p=f.app.store.state.products[0];
+    const draft={...blankDraft(p.id),name:'Контейнер',description:'Описание контейнера'};
+    const bundle={schema_version:'1.0',kind:'ozon-conversion-bundle',batch_id:input.batch_id,products:[{id:p.id,source_hash:p.sourceHash,draft,images:[{filename:'edited.png',sha256:sha,content_base64:png.toString('base64')}],content_review:pendingContentReview({...p,draft}),notes:'模拟模型输出，不是实际发布'}]};
+    await writeFile(path.join(cwd,'ozon-conversion-bundle.json'),JSON.stringify(bundle));
+    await writeFile(path.join(cwd,'prompt-improvement.json'),JSON.stringify({instructions:'补充尺寸核对',reason:'本次输入没有实测尺寸'}));return {usage:{input_tokens:100,output_tokens:50}};
+  }}});
+  const p=await f.capture();assert.equal((await f.request(`/api/products/${p.id}/codex`,{mode:'automatic'})).status,200);
+  await f.app.workflow.waitForIdle();
+  const task=f.app.store.state.workflowTasks[0];assert.equal(task.status,'completed',JSON.stringify(task));assert.equal(task.output.imported.assets,1);assert.equal(task.output.prompt_version_applied,'2');assert.equal(f.app.store.state.products[0].draft.missing_fields.includes('converted_images_public_urls'),true);assert.equal(f.app.store.state.jobs.length,0);
+});
+
+test('OCR byte mismatch and failure never create invented text records',async t=>{
+  const f=await fixture(t),filename=path.join(f.directory,'ocr.png');await writeFile(filename,png);
+  const result=await recognizeImages([{path:filename,sha256:'f'.repeat(64),source_url:''}],{capability:{available:true,engine:'mock'},runner:async()=>{throw new Error('must not reach engine');}});
+  assert.equal(result.records.length,0);assert.match(result.errors[0].message,/摘要/);
+});
+
+test('S3 upload signs bytes, verifies actual public content, redacts settings and rejects mismatch/private config',async()=>{
+  const config={endpoint:'https://s3.example.com',bucket:'product-images',region:'auto',access_key_id:'example-access',secret_access_key:'example-secret',public_base:'https://cdn.example.com/images'};
+  assert.equal(JSON.stringify(publicMediaConfig(config)).includes('example-secret'),false);
+  assert.throws(()=>validateMediaConfig({...config,endpoint:'https://127.0.0.1'}));
+  assert.throws(()=>validateMediaConfig({...config,public_base:'https://user:password@cdn.example.com'}));
+  const requests=[];
+  const options={checkHost:async()=>{},now:new Date('2026-10-18T00:00:00Z'),fetchImpl:async(url,init={})=>{requests.push({url,init});return init.method==='PUT'?new Response('',{status:200}):new Response(png,{headers:{'content-type':'image/png'}});}};
+  const output=await uploadMedia({config,productId:'test-product',asset:{bytes:png,sha256:sha,extension:'png'}},options);
+  assert.equal(output.sha256,sha);assert.match(requests[0].init.headers.Authorization,/AWS4-HMAC-SHA256 Credential=example-access\/20261018\/auto\/s3\/aws4_request/);assert.deepEqual(requests[0].init.body,png);assert.ok(output.url.startsWith(config.public_base+'/test-product/'));
+  await assert.rejects(uploadMedia({config,productId:'test-product',asset:{bytes:png,sha256:sha,extension:'png'}},{...options,fetchImpl:async(_url,init={})=>init.method==='PUT'?new Response(''):new Response(Buffer.from('different'),{headers:{'content-type':'image/png'}})}),/变化/);
+});
+
+test('publication status cannot infer sale from import acceptance or unknown stocks; policy rejects support and returns',()=>{
+  assert.equal(publicationSummary({offer_id:'x',statuses:{status:'imported'}}).stage,'pending_verification');
+  assert.equal(publicationSummary({statuses:{status:'sale',is_created:true}}).stage,'pending_verification');
+  assert.equal(publicationSummary({statuses:{status:'sale',is_created:true},stocks:{has_stock:false}}).stage,'stock_missing');
+  assert.equal(publicationSummary({statuses:{status:'sale',is_created:true},stocks:{has_stock:true}}).stage,'on_sale');
+  for(const description of ['Свяжитесь с продавцом.','Служба поддержки поможет.','Возврат товара по правилам магазина.'])assert.ok(textPolicyFindings({name:'Контейнер',description,attributes:[]}).length,description);
+  assert.deepEqual(textPolicyFindings({name:'Аксессуар для Samsung',description:'Совместим с моделью Samsung.',attributes:[]}),[]);
+});
+
+test('simultaneous workflow requests create only one running worker per product',async t=>{
+  let release;const gate=new Promise(resolve=>{release=resolve;});
+  const f=await fixture(t,{ocrOptions:{capability:{available:true,engine:'test'},runner:async()=>{await gate;return {text:'实际文字'};}}});
+  const p=await f.capture();
+  try {
+    const responses=await Promise.all([f.request(`/api/products/${p.id}/prepare`,{}),f.request(`/api/products/${p.id}/prepare`,{})]);
+    assert.deepEqual(responses.map(r=>r.status).sort(),[200,409]);
+    assert.equal(f.app.store.state.workflowTasks.length,1);
+  }finally{release();}
+  await f.app.workflow.waitForIdle();assert.equal(f.app.store.state.workflowTasks[0].status,'completed');
+});
+
+test('ambiguous stock write cannot retry or change shop until explicitly reconciled; successful writes match warehouse',async t=>{
+  const calls=[];let fail=true;
+  const f=await fixture(t,{ozonOptions:{fetchImpl:async(url,init)=>{
+    const body=JSON.parse(init.body);calls.push({url,body});
+    if(fail)throw new Error('simulated connection lost');
+    return new Response(JSON.stringify({result:[{...body.stocks[0],updated:true,errors:[]}]}),{headers:{'content-type':'application/json'}});
+  }}});
+  const p=await f.capture();
+  // A test-only fixture emulates a previously imported product; no live API involved.
+  await f.app.store.transact(state=>{state.products[0].status='imported';state.products[0].sellerOfferId='TEST-STOCK';});
+  await f.request('/api/settings',{clientId:'12345',apiKey:'test-key'});
+  const route=`/api/products/${p.id}/stock`,reconcile=`/api/products/${p.id}/stock-reconcile`;
+  assert.equal((await f.request(route,{warehouse_id:123,stock:7})).status,502);
+  const operation=f.app.store.state.products[0].stockOperation;assert.equal(operation.status,'unknown');
+  assert.equal((await f.request(route,{warehouse_id:123,stock:7})).status,409);
+  assert.equal((await f.request('/api/settings',{clientId:'67890'})).status,409);assert.equal(calls.length,1);
+  assert.equal((await f.request(reconcile,{operation_id:operation.id,outcome:'not_applied',evidence:'未核对'})).status,400);
+  assert.equal((await f.request(reconcile,{operation_id:'stale',outcome:'not_applied',evidence:'后台核对货号 TEST-STOCK 仓库123库存0',confirm:'VERIFIED'})).status,409);
+  assert.equal((await f.request(reconcile,{operation_id:operation.id,outcome:'not_applied',evidence:'后台核对货号 TEST-STOCK 仓库123库存0',confirm:'VERIFIED'})).status,200);
+  assert.equal(calls.length,1,'reconciliation never sends another stock request');
+  fail=false;assert.equal((await f.request(route,{warehouse_id:123,stock:7})).status,200);
+  assert.deepEqual(calls[1].body,{stocks:[{offer_id:'TEST-STOCK',warehouse_id:123,stock:7}]});
+  assert.equal(f.app.store.state.products[0].stockOperation.status,'completed');assert.equal(f.app.store.state.products[0].stockHistory.length,2);
+});
+
+test('ps share capture binds token or paired browser resolved goods ID instead of matching only page paths',async t=>{
+  const f=await fixture(t);
+  const url='https://mobile.yangkeduo.com/goods2.html?ps=kGOuTjCXKj';
+  const job=(await f.request('/api/capture-jobs',{url})).data.job;
+  const extension={'X-App-Token':'',Authorization:`Bearer ${f.session.settings.pairToken}`,Origin:'chrome-extension://'+'a'.repeat(32)};
+  const claimed=(await f.request('/api/extension/claim',{},extension)).data.job;
+  const route=`/api/extension/capture/${job.id}`,lease=claimed.lease;
+  assert.equal((await f.request(route,{lease,source:{...source,url:url.replace('kGOuTjCXKj','different-product')}},extension)).status,409);
+  assert.equal((await f.request(route,{lease,source},extension)).status,409,'resolved goods ID needs tab evidence');
+  assert.equal((await f.request(route,{lease,source,navigation:{requested_url:url,page_url:source.url.replace('1234567','7654321')}},extension)).status,409);
+  assert.equal((await f.request(route,{lease,source,navigation:{requested_url:url,page_url:source.url}},extension)).status,200);
+  await f.app.workflow.waitForIdle();
+  assert.equal(f.app.store.state.captureJobs[0].navigation.identity_method,'paired_browser_redirect');
+  assert.equal(f.app.store.state.products[0].source.url,source.url);
+});

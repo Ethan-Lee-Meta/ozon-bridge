@@ -1,0 +1,106 @@
+{
+  "schema_version": "1.0",
+  "kind": "ozon-pricing",
+  "currency_code": "CNY",
+  "target_net_margin": 0.25,
+  "price_step": 0.01,
+  "note": "真实链接测试；页面展示12.8元但未选SKU，不冒充采购成本。物流和平台费率尚无本店确认依据，保持未知，不用零补齐。",
+  "fixed_costs": {
+    "purchase": {
+      "amount": null,
+      "currency_code": null,
+      "basis": "页面展示拼单价12.8元；未选择规格，灰色实际采购价未知。",
+      "source_urls": [],
+      "estimated": false
+    },
+    "domestic_shipping": {
+      "amount": null,
+      "currency_code": null,
+      "basis": "待填写实际每件成本；明确无此项时写0并说明。",
+      "source_urls": [],
+      "estimated": false
+    },
+    "packaging_handling": {
+      "amount": null,
+      "currency_code": null,
+      "basis": "待填写实际每件成本；明确无此项时写0并说明。",
+      "source_urls": [],
+      "estimated": false
+    },
+    "cross_border_shipping": {
+      "amount": null,
+      "currency_code": null,
+      "basis": "待填写实际每件成本；明确无此项时写0并说明。",
+      "source_urls": [],
+      "estimated": false
+    },
+    "warehouse_fulfillment": {
+      "amount": null,
+      "currency_code": null,
+      "basis": "待填写实际每件成本；明确无此项时写0并说明。",
+      "source_urls": [],
+      "estimated": false
+    },
+    "other_fixed": {
+      "amount": null,
+      "currency_code": null,
+      "basis": "待填写实际每件成本；明确无此项时写0并说明。",
+      "source_urls": [],
+      "estimated": false
+    }
+  },
+  "sale_rates": {
+    "platform_commission": {
+      "model": "flat",
+      "rate": null,
+      "basis": "待核对实际按售价扣费比例；明确无此项时写0并说明。",
+      "source_urls": [],
+      "estimated": false
+    },
+    "payment_fx": {
+      "model": "flat",
+      "rate": null,
+      "basis": "待核对实际按售价扣费比例；明确无此项时写0并说明。",
+      "source_urls": [],
+      "estimated": false
+    },
+    "tax": {
+      "model": "flat",
+      "rate": null,
+      "basis": "待核对实际按售价扣费比例；明确无此项时写0并说明。",
+      "source_urls": [],
+      "estimated": false
+    },
+    "promotion": {
+      "model": "flat",
+      "rate": null,
+      "basis": "待核对实际按售价扣费比例；明确无此项时写0并说明。",
+      "source_urls": [],
+      "estimated": false
+    },
+    "after_sales_reserve": {
+      "model": "flat",
+      "rate": null,
+      "basis": "待核对实际按售价扣费比例；明确无此项时写0并说明。",
+      "source_urls": [],
+      "estimated": false
+    },
+    "logistics_surcharge": {
+      "model": "flat",
+      "rate": null,
+      "basis": "待核对实际按售价扣费比例；明确无此项时写0并说明。",
+      "source_urls": [],
+      "estimated": false
+    },
+    "other_rate": {
+      "model": "flat",
+      "rate": null,
+      "basis": "待核对实际按售价扣费比例；明确无此项时写0并说明。",
+      "source_urls": [],
+      "estimated": false
+    }
+  },
+  "exchange_rates": [],
+  "product_id": "ecf73366-8b4c-481c-8122-2eefd10c33ad",
+  "source_hash": "c6248052fd433cdd2444a235ed3c586f8f79cfd1da7fa1f1e5d3f2cd8e85c577"
+}

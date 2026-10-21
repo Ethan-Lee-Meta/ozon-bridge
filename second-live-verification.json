@@ -1,0 +1,56 @@
+{
+  "schema_version": "1.0",
+  "kind": "ozon-live-verification",
+  "verified_at": "2026-10-17T10:25:36.822Z",
+  "product_id": 6650038825,
+  "ozon_sku": 6063990825,
+  "task_id": 5838286069,
+  "offer_id": "MONJARO-KX11-4CH-4053AC6D",
+  "source_url": "https://mobile.yangkeduo.com/goods.html?goods_id=707642811520",
+  "source_hash": "15b16598efd45fe32582e0f28f9ce4a5e58fe0b123166aa77356d9a28f9d575c",
+  "product_url": "https://ozon.ru/product/6063990825",
+  "import_status": "imported",
+  "import_errors": [],
+  "seller_ui_status": "在售",
+  "seller_price": "860.98",
+  "currency": "CNY",
+  "warehouse": "Ningbo YouYi",
+  "warehouse_id": "1020005022504780",
+  "available_stock": 100,
+  "total_stock": 100,
+  "brand": {
+    "attribute_id": 85,
+    "dictionary_value_id": 126745801,
+    "value": "Нет бренда"
+  },
+  "images": {
+    "source_backups": 26,
+    "supplemental_references": 7,
+    "published": 3,
+    "actual_final_cdn_jpegs_viewed": true,
+    "review_sidecar": "examples/second-product.content-review.json"
+  },
+  "package": {
+    "depth": 1250,
+    "width": 220,
+    "height": 120,
+    "dimension_unit": "mm",
+    "weight": 2000,
+    "weight_unit": "g",
+    "estimated": true
+  },
+  "pricing": {
+    "fixed_costs": "353.00",
+    "sale_rate_sum": 0.34,
+    "target_net_margin": 0.25,
+    "price": "860.98",
+    "estimated": true,
+    "net_profit": "215.246800"
+  },
+  "evidence": [
+    "second-ozon-on-sale.jpg",
+    "second-ozon-stock100.jpg",
+    "second-ozon-price.jpg",
+    "second-local-workspace.jpg"
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "name": "product-bridge-local",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "本机拼多多采集、Codex 内容交接与 Ozon 商品导入工具",
+  "engines": { "node": ">=20" },
+  "scripts": { "start": "node server.mjs", "test": "node --test" }
+}

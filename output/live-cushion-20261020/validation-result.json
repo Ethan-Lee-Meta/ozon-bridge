@@ -1,0 +1,35 @@
+{
+  "results": [
+    {
+      "id": "ecf73366-8b4c-481c-8122-2eefd10c33ad",
+      "valid": false,
+      "errors": [
+        "仍有待补充字段：selected_variant：尚未选择销售SKU；灰色仅为本次图文测试参考、product_unbranded：来源标注英才星且坐垫上有Introsan字样；尚无实际无品牌货源依据、price：12.8元是页面展示价，未确认所选SKU采购价及履约费用、description_category_id：待连接Ozon确认坐垫类目、type_id：待确认平台商品类型、category_required_attributes：待获取真实属性与无品牌字典、depth/width/height/weight：所选SKU及包装方式、毛重未确认；40×40×4cm为图示本体尺寸、images：3张本机成品待公开托管及最终URL字节复核、market：俄罗斯市场依据待保存到发布上下文、converted_images_public_urls",
+        "price 必须为大于零的价格，最多保留两位小数。",
+        "description_category_id 必须为从 Ozon 类目查询得到的正整数。",
+        "type_id 必须为从 Ozon 类目查询得到的正整数。",
+        "depth 需要大于零的包装参数；可以按已启用的估算规则补充并记录依据。",
+        "width 需要大于零的包装参数；可以按已启用的估算规则补充并记录依据。",
+        "height 需要大于零的包装参数；可以按已启用的估算规则补充并记录依据。",
+        "weight 需要大于零的包装参数；可以按已启用的估算规则补充并记录依据。",
+        "images 至少需要一张 Ozon 可公开访问的 HTTPS 商品图片。",
+        "description 尚未映射到该类目的描述属性；先读取 Ozon 类目属性，并将描述填入相应 attributes，不能直接丢弃描述。",
+        "尚未连接 Ozon，无法校验实时类目必填属性。可先完成本地内容转换。",
+        "俄罗斯市场在售和适用性尚未核实；需要 verified、有效核验时间及来源证据。",
+        "俄罗斯市场审核未通过或未绑定当前发布上下文；旧版审核需补充后重新审核。",
+        "必须选择经 Ozon 字典核实的无品牌值，不能把适配车型 Geely/Monjaro 等当作商品品牌。",
+        "实物无品牌尚未核实；需要 product_unbranded=true 和实际供应商规格、实物或包装核查依据。字典选择无品牌不能把真实品牌商品变成无品牌商品。",
+        "无品牌需要有效的字典核验时间和真实 Ozon 字典来源记录。",
+        "无品牌审核必须精确匹配当前 draft 中的单一品牌属性及字典值。",
+        "至少需要一张已逐张审核的发布图片。",
+        "内容审核仍有阻塞项，publish_ready 必须为 true 且 blocking_issues 为空。"
+      ],
+      "warnings": [
+        "尚未核对实时类目属性；提交前必须读取 Ozon 类目属性。",
+        "请确认价格币种与 Ozon 店铺合同一致；本工具不自动换汇。"
+      ]
+    }
+  ],
+  "valid": false,
+  "note": "校验不等同于 Ozon 审核通过。图片可访问性、字典成员关系和平台规则仍以 Ozon 返回结果为准。"
+}
