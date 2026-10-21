@@ -55,7 +55,45 @@ export function renderVariantPicker(product, selected = {}) {
   const complete=groups.every(group=>(selected[group.name]||current.find(entry=>entry.name===group.name)?.value) && group.values.some(v=>v.label===(selected[group.name]||current.find(entry=>entry.name===group.name)?.value)));
   return `<div class="wb-sku-picker"><p class="wb-sku-desc">只要像在拼多多下单一样选择要销售的规格。页面展示价：${esc(product.source.price||'未记录')}（不是该 SKU 的已确认采购价）；不在这里下单。Codex 将接管俄语转换、类目与定价核实、图片流程。</p>${options}<p class="wb-sku-footnote">这里只记录选择意向，尚不能证明组合有库存或能按页面最低价购买；平台的真实报价与供货条件仍需核验。</p><button type="button" class="button primary" data-wf-action="variant-save" data-id="${esc(product.id)}" ${complete?'':'disabled'}>确认规格并交给 Codex 自动处理</button></div>`;
 }
+const ozonAxisLabels={volume:'容量',color:'颜色',size:'尺寸',quantity:'数量',model:'型号',custom:'自定义'};
+export function combinationsOf(selected,groups,max=20) {
+  let combinations=[[]];
+  for(const group of groups){
+    const values=(selected[group.name]||[]).filter(v=>group.values.some(o=>o.label===v));
+    if(!values.length)return [];
+    if(combinations.length*values.length>max)return null;
+    combinations=combinations.flatMap(items=>values.map(value=>[...items,{name:group.name,value}]));
+  }
+  return combinations;
+}
+function suggestedValue(combination,axis) {
+  if(axis!=='volume')return '';
+  const text=combination.map(x=>x.value).join(' ');
+  const matches=[...text.matchAll(/(\d+(?:\.\d+)?)\s*(毫升|ml|升|l)(?![a-z])/gi)].map(x=>x[1]+' '+(/^(升|l)$/i.test(x[2])?'L':'ml'));
+  const unique=[...new Set(matches)];
+  return unique.length===1?unique[0]:'';
+}
+export function renderMultiVariantPicker(product,{selected={},axis='volume',axisLabel='',values={},included=[],notes=''}={}){
+  const groups=product.source?.variant_groups||[];
+  if(!groups.length)return renderVariantPicker(product);
+  const combos=combinationsOf(selected,groups);
+  const label=axisLabel||ozonAxisLabels[axis]||'自定义';
+  const selectors=groups.map((group,index)=>`<fieldset class="wb-sku-group"><legend>${esc(group.name)} <span>可多选</span></legend><div class="wb-sku-options">${group.values.map(option=>{
+    const checked=(selected[group.name]||[]).includes(option.label);
+    return `<button type="button" class="wb-sku-option${checked?' selected':''}" data-wf-action="variant-multi-choice" data-id="${esc(product.id)}" data-group-index="${index}" data-option-label="${esc(option.label)}" aria-pressed="${checked}">${option.image?`<img src="${esc(imageUrl(option.image))}" alt="" loading="lazy" referrerpolicy="no-referrer">`:''}<span>${esc(option.label)}</span></button>`;
+  }).join('')}</div></fieldset>`).join('');
+  const chosen=combos===null?'<p class="wb-sku-error">候选组合超过20个。请减少勾选的规格；不会自动创建未核实的组合。</p>':!combos?.length?'<p>请先从上方选择一个或多个进货规格。</p>':`<div class="wb-sku-combos"><p class="wb-sku-footnote">下面每行是一个独立采购 SKU。多分组组合不会默认全部勾选，请确认真实可售的组合。Ozon 显示值可以自己改。</p>${combos.map((selection,index)=>{
+    const key=JSON.stringify(selection);
+    const checked=included.includes(key)||(groups.length===1&&!Object.hasOwn(values,key)&&included.length===0);
+    const value=values[key]??suggestedValue(selection,axis);
+    return `<div class="wb-sku-combo"><label class="wb-sku-combo-select"><input type="checkbox" data-wf-variant-include="${index}" ${checked?'checked':''}><span>${esc(selection.map(x=>x.value).join(' + '))}</span></label><label>${esc(label)}（Ozon 买家端）<input data-wf-variant-value="${index}" maxlength="100" value="${esc(value)}" placeholder="例如：500 ml，或自定义名称"></label></div>`;
+  }).join('')}</div>`;
+  return `<div class="wb-sku-picker wb-sku-multi"><p class="wb-sku-desc">勾选要销售的多个拼多多规格，每个所选组合会生成一条独立 Ozon 商品记录。无需填写 JSON；本操作不下单或上架。</p>${selectors}<fieldset class="wb-sku-group"><legend>Ozon 如何展示这些规格</legend><label>展示属性<select data-wf-rule-axis>${Object.entries(ozonAxisLabels).map(([key,text])=>`<option value="${key}" ${key===axis?'selected':''}>${text}</option>`).join('')}</select></label><label>显示属性名称<input data-wf-axis-label maxlength="40" value="${esc(label)}" placeholder="例如 容量"></label><p class="wb-sku-footnote">可将拼多多“500ml＋送酒杯”映射成 Ozon 的“容量：500 ml”。赠品只放对应款式的图片或描述，且必须核实。</p></fieldset>${chosen}<label class="wb-sku-note">转换规则（可编辑）<textarea data-wf-rule-notes maxlength="500" rows="3">${esc(notes||product.variantRuleNotes||'仅按用户选定属性分组；原规格名称中的赠品、套餐赠送文字不加入Ozon规格名称。赠品是否实际包含，应逐款核实后才写进图片或描述。')}</textarea></label><p class="wb-sku-footnote">Ozon 同卡分组还需根据真实类目属性建立共同型号、独立货号与可区分的变体属性，Codex 将检查；当前点击不保证平台已完成合并。</p><button type="button" class="button primary" data-wf-action="variant-multi-save" data-id="${esc(product.id)}" ${combos?.length?'':'disabled'}>创建所选规格并交给 Codex</button></div>`;
+}
+
 function selectedVariantText(product){
+  if(product.source?.ozon_variant)return `Ozon ${product.source.ozon_variant.axis_label}：${product.source.ozon_variant.value} · 进货 ${(product.source.selected_variant||[]).map(v=>v.value).join(' + ')}`;
+  if(product.variantSourceOnly)return '拼多多货源 · 多规格分别管理，不单独上架';
   const chosen=product.source?.selected_variant;
   return Array.isArray(chosen)&&chosen.length?chosen.map(x=>`${x.name}：${x.value}`).join(' / '):'尚未选择销售规格';
 }
@@ -90,15 +128,17 @@ export function renderWorkbench(state,wf={}) {
   <ol class="wb-steps"><li><span>01</span><b>获取资料</b><small>正常浏览器采集</small></li><li><span>02</span><b>查看与下载</b><small>原图 + 文字 + OCR</small></li><li><span>03</span><b>交给 Codex</b><small>俄语图文与场景图</small></li><li><span>04</span><b>导入并发布</b><small>检查后上架，核对结果</small></li></ol>
   <section class="wb-products"><div class="wb-section-title"><div><h2>商品工作区 <span>${products.length}</span></h2><p>选择下一步。高级资料随时可以展开修改。</p></div><button type="button" class="button primary wb-upload" data-wf-action="choose-import">导入转换结果</button><input id="wb-file-upload" type="file" data-wf-upload accept=".json,application/json" hidden></div>
   ${numberPending?'<div class="wb-number-warning" role="status">检测到旧版商品没有正式编号。请停止本机商品桥进程并重新启动最新版程序；服务器启动时会按原创建时间补齐 #0001、#0002 等固定编号。仅刷新网页无法完成迁移。</div>':''}
-  ${products.length?`<div class="wb-product-grid">${products.map(p=>productCard(p,wf)).join('')}</div>`:`<div class="wb-empty"><span>↗</span><h3>工作区当前没有商品</h3><p>可以通过上方链接采集新商品，也可以从下方恢复已移出的商品。</p><button class="button secondary" data-action="demo">用示例了解流程</button></div>`}
+  ${products.length?`<div class="wb-product-grid">${products.map(p=>productCard(p,wf,allProducts)).join('')}</div>`:`<div class="wb-empty"><span>↗</span><h3>工作区当前没有商品</h3><p>可以通过上方链接采集新商品，也可以从下方恢复已移出的商品。</p><button class="button secondary" data-action="demo">用示例了解流程</button></div>`}
   ${archived.length?`<details class="wb-archived"><summary>已移出工作区 · ${archived.length} 件（可恢复）</summary><div class="wb-archived-list">${archived.map(p=>`<div class="wb-archived-entry"><div><b>${esc(productLabel(p))}</b><span>${esc(p.source?.title||'未命名商品')}</span></div>${btn('product-restore','恢复到工作区',p.id,'secondary')}</div>`).join('')}</div></details>`:''}</section>
   ${renderActivity(wf)}
   <div class="wb-bottom-note">软件下载、打包、上传和本机 OCR 不调用模型；Codex 阅读、检查、转换和生成图片会消耗用量。</div>`;
 }
-function productCard(p,wf){
+function productCard(p,wf,allProducts=[]){
+  const parent=allProducts.find(item=>item.id===p.variantParentId);
+  const childCount=p.variantSourceOnly?allProducts.filter(item=>item.variantParentId===p.id).length:0;
   const busy=wf.tasks?.find(t=>t.product_id===p.id&&t.status==='running');
   const published=['submitted','submitting','imported','unknown'].includes(p.status);
-  const main=p.status==='imported'?btn('status','核验可售状态',p.id,'primary'):published?btn('status','查看平台状态',p.id,'primary'):p.draft?btn('publish','检查并上架',p.id,'primary'):p.imageText?.records?.length?btn('handoff','交给 Codex 转换',p.id,'primary'):btn('prepare','下载并整理资料',p.id,'primary');
+  const main=p.variantSourceOnly?'<span class="wb-sku-footnote">货源母商品（不发布）</span>':p.status==='imported'?btn('status','核验可售状态',p.id,'primary'):published?btn('status','查看平台状态',p.id,'primary'):p.draft?btn('publish','检查并上架',p.id,'primary'):p.imageText?.records?.length?btn('handoff','交给 Codex 转换',p.id,'primary'):btn('prepare','下载并整理资料',p.id,'primary');
   const variantAvailable=(p.source?.variant_groups||[]).length>0;
   const variantChosen=Array.isArray(p.source?.selected_variant)&&p.source.selected_variant.length===p.source?.variant_groups?.length&&variantAvailable;
   const cached=p.imageText?.records?.find(r=>r.source_url===p.source?.images?.[0]);
@@ -108,11 +148,11 @@ function productCard(p,wf){
   const missing=(p.draft?.missing_fields||[]).map(message=>({kind:'missing',...classifyMissingField(message)}));
   const issueCount=problems.length+missing.length;
   const phase=p.publication?.summary?.stage==='on_sale'?'平台已核验可售':stages[p.status]||'待处理';
-  return `<article class="wb-product"><div class="wb-product-top"><div class="wb-cover">${image?`<img src="${esc(image)}" alt="${converted?'俄语转换图预览':'商品原图'}" loading="lazy" referrerpolicy="no-referrer">`:'<span>暂无图片</span>'}</div><div class="wb-product-intro"><span class="wb-badge ${p.sample?'sample':''}">${p.sample?'示例 · 不会真实发布':esc(phase)}</span><span class="wb-product-number">${esc(productLabel(p))}</span><h3>${esc(p.source?.title||'未命名商品')}</h3>${p.draft?.name?`<p class="wb-russian">${esc(p.draft.name)}</p>`:''}<p class="wb-product-variant">${esc(selectedVariantText(p))}</p><p class="wb-product-count">${p.source?.images?.length||0} 张候选原图 <i>·</i> ${p.imageText?.records?.length||0} 张已有识别记录${p.convertedImages?.length?` <i>·</i> ${p.convertedImages.length} 张转换成品图`:""}</p></div></div>
+  return `<article class="wb-product"><div class="wb-product-top"><div class="wb-cover">${image?`<img src="${esc(image)}" alt="${converted?'俄语转换图预览':'商品原图'}" loading="lazy" referrerpolicy="no-referrer">`:'<span>暂无图片</span>'}</div><div class="wb-product-intro"><span class="wb-badge ${p.sample?'sample':''}">${p.sample?'示例 · 不会真实发布':esc(phase)}</span><span class="wb-product-number">${esc(productLabel(p))}</span>${parent?`<span class="wb-variant-family">同组：${esc(productLabel(parent))}</span>`:p.variantSourceOnly?`<span class="wb-variant-family">已选 ${childCount} 个独立销售规格</span>`:''}<h3>${esc(p.source?.title||'未命名商品')}</h3>${p.draft?.name?`<p class="wb-russian">${esc(p.draft.name)}</p>`:''}<p class="wb-product-variant">${esc(selectedVariantText(p))}</p><p class="wb-product-count">${p.source?.images?.length||0} 张候选原图 <i>·</i> ${p.imageText?.records?.length||0} 张已有识别记录${p.convertedImages?.length?` <i>·</i> ${p.convertedImages.length} 张转换成品图`:""}</p></div></div>
   ${busy?`<div class="wb-progress"><span class="spinner"></span>${esc(busy.message)}</div>`:''}${issueCount?`<details class="wb-issues"><summary>${issueCount} 项需要处理 · 按阶段查看修复入口</summary><div class="wb-issues-note">这是草稿待补资料，不等于 Ozon 平台报错。修复后需重新检查草稿，不能仅删除提示文字。</div><ul>${problems.map(item=>`<li class="wb-issue"><strong>程序提示</strong><p>${esc(item.raw)}</p></li>`).join('')}${missing.map(item=>`<li class="wb-issue"><strong>${esc(item.stage)}</strong><p class="wb-issue-description">${esc(item.raw)}</p><p class="wb-issue-guidance">${esc(item.hint)}</p>${issueAction(item,p.id)}</li>`).join('')}</ul></details>`:''}
-  <div class="wb-product-actions">${!published?btn('variant',variantChosen?'更改销售规格':'选择销售规格',p.id,variantChosen?'secondary':'primary'):''}${busy?'<button class="button primary" disabled>任务进行中…</button>':main}<button class="button secondary" data-action="view-materials" data-id="${esc(p.id)}">查看全部资料</button><button class="row-link" data-action="download-source-package" data-id="${esc(p.id)}">下载 ZIP ↓</button></div>
-  <div class="wb-product-management">${busy?'<span class="wb-deletion-disabled">任务进行中，暂不可删除</span>':published?btn('product-archive','移出工作区',p.id,'danger-text'):btn('product-delete','删除商品',p.id,'danger-text')}</div>
-  <details class="wb-more"><summary>更多操作与高级资料</summary><div class="wb-more-actions">${!published?`${btn('ocr','识别图片文字',p.id)}${btn('handoff','复制 Codex 任务',p.id)}${btn('automatic','自动转换并导回',p.id)}${btn('host','托管转换图片',p.id)}`:''}<button class="button secondary" data-action="edit" data-id="${p.id}">编辑 / 审核</button><button class="button secondary" data-action="listing-context" data-id="${p.id}">采购与适配</button>${p.status==='imported'?`${btn('stock','设置仓库库存',p.id)}${p.stockOperation?.status==='unknown'?btn('stock-reconcile','核对上次库存操作',p.id):''}${btn('status','查询平台状态',p.id)}`:''}</div>${p.publication?`<pre class="wb-json">${esc(JSON.stringify(p.publication.summary,null,2))}</pre>`:''}</details></article>`;
+  <div class="wb-product-actions">${!published&&!p.variantParentId?btn('variant',p.variantSourceOnly?'添加更多销售规格':'选择多个销售规格',p.id,variantChosen?'secondary':'primary'):''}${busy?'<button class="button primary" disabled>任务进行中…</button>':main}<button class="button secondary" data-action="view-materials" data-id="${esc(p.id)}">查看全部资料</button><button class="row-link" data-action="download-source-package" data-id="${esc(p.id)}">下载 ZIP ↓</button></div>
+  <div class="wb-product-management">${busy?'<span class="wb-deletion-disabled">任务进行中，暂不可删除</span>':published||p.variantSourceOnly?btn('product-archive','移出工作区',p.id,'danger-text'):btn('product-delete','删除商品',p.id,'danger-text')}</div>
+  <details class="wb-more"><summary>更多操作与高级资料</summary><div class="wb-more-actions">${!published&&!p.variantSourceOnly?`${btn('ocr','识别图片文字',p.id)}${btn('handoff','复制 Codex 任务',p.id)}${btn('automatic','自动转换并导回',p.id)}${btn('host','托管转换图片',p.id)}`:''}<button class="button secondary" data-action="edit" data-id="${p.id}">编辑 / 审核</button><button class="button secondary" data-action="listing-context" data-id="${p.id}">采购与适配</button>${p.status==='imported'?`${btn('stock','设置仓库库存',p.id)}${p.stockOperation?.status==='unknown'?btn('stock-reconcile','核对上次库存操作',p.id):''}${btn('status','查询平台状态',p.id)}`:''}</div>${p.publication?`<pre class="wb-json">${esc(JSON.stringify(p.publication.summary,null,2))}</pre>`:''}</details></article>`;
 }
 export function renderActivity(wf={}) {
   const entries=[...(wf.captures||[]).map(t=>({...t,type:'capture'})),...(wf.tasks||[])].sort((a,b)=>b.created_at.localeCompare(a.created_at)).slice(0,20);
@@ -133,6 +173,7 @@ export function installWorkbench({api,refresh,getState,getWorkflow,toast,copy,pu
   let handling=false;
   let choosingVariant=null;
   let variantSelection={};
+  let multiVariantState={selected:{},axis:'volume',axisLabel:'容量',values:{},included:[]};
   async function perform(button,fn){if(button?.disabled)return;if(button)button.disabled=true;handling=true;try{await fn();}catch(error){toast(error.message,'error');}finally{handling=false;if(button?.isConnected)button.disabled=false;}}
   function dialog(title,content){let d=document.querySelector('#wb-dialog');if(!d){d=document.createElement('dialog');d.id='wb-dialog';d.className='dialog wide';document.body.append(d);}d.innerHTML=`<div class="dialog-heading"><h2>${title}</h2>${btn('close-dialog','关闭')}</div>${content}`;d.showModal();return d;}
   document.addEventListener('submit',event=>{
@@ -154,6 +195,31 @@ export function installWorkbench({api,refresh,getState,getWorkflow,toast,copy,pu
     });
   });
   document.addEventListener('change',event=>{
+    if(event.target.matches('[data-wf-rule-axis]')){
+      const next=event.target.value;
+      multiVariantState.axis=next;
+      multiVariantState.axisLabel=ozonAxisLabels[next]||'自定义';
+      multiVariantState.values={};
+      const product=getState().products.find(p=>p.id===choosingVariant);
+      const view=document.querySelector('#wb-dialog .wb-sku-picker');
+      if(product&&view)view.outerHTML=renderMultiVariantPicker(product,multiVariantState);
+      return;
+    }
+    if(event.target.matches('[data-wf-axis-label]'))multiVariantState.axisLabel=event.target.value;
+    if(event.target.matches('[data-wf-rule-notes]')){multiVariantState.notes=event.target.value;return;}
+    if(event.target.matches('[data-wf-variant-include], [data-wf-variant-value]')){
+      const product=getState().products.find(p=>p.id===choosingVariant);
+      const combos=combinationsOf(multiVariantState.selected,product?.source?.variant_groups||[])||[];
+      const index=Number(event.target.getAttribute('data-wf-variant-include')??event.target.getAttribute('data-wf-variant-value'));
+      const key=JSON.stringify(combos[index]||[]);
+      if(event.target.matches('[data-wf-variant-value]'))multiVariantState.values[key]=event.target.value;
+      else {
+        const chosen=new Set(multiVariantState.included);
+        if(event.target.checked)chosen.add(key);else chosen.delete(key);
+        multiVariantState.included=[...chosen];
+      }
+      return;
+    }
     if(!event.target.matches('[data-wf-upload]'))return;
     const input=event.target,file=input.files?.[0];if(!file)return;
     perform(null,async()=>{if(file.size>60*1024*1024)throw new Error('完整转换包超过60 MB，请缩小批次。');const data=JSON.parse((await file.text()).replace(/^\uFEFF/,''));if(data.kind!=='ozon-conversion-bundle')throw new Error('请选择包含图片与审核的 ozon-conversion-bundle 完整结果包。');const check=await api('/api/conversion-bundles?dry_run=1',data);if(!check.can_apply)throw new Error('该商品已提交或锁定，不能重复导入发布。');const result=await api('/api/conversion-bundles',data);await refresh();toast(`已导入 ${result.imported} 款完整图文，请检查后上架。`,'success');});
@@ -191,7 +257,52 @@ export function installWorkbench({api,refresh,getState,getWorkflow,toast,copy,pu
         if(['submitting','submitted','imported','unknown'].includes(product.status))throw new Error('商品已有上架或不明确的 Ozon 任务，禁止修改销售规格。');
         choosingVariant=id;
         variantSelection=Object.fromEntries((product.source?.selected_variant||[]).map(item=>[item.name,item.value]));
-        dialog(`${productLabel(product)} · 选择销售规格`,renderVariantPicker(product,variantSelection));
+        const values=product.source?.variant_groups?.flatMap(g=>g.values.map(v=>v.label))||[];
+        const guessVolume=values.some(v=>/(?:\d+(?:\.\d+)?)\s*(?:ml|毫升|升|l)/i.test(v));
+        multiVariantState={selected:{},axis:guessVolume?'volume':'custom',axisLabel:guessVolume?'容量':'自定义',values:{},included:[]};
+        dialog(`${productLabel(product)} · 多选销售规格`,renderMultiVariantPicker(product,multiVariantState));
+        return;
+      }
+      if(action==='variant-multi-choice'){
+        const product=getState().products.find(p=>p.id===id);
+        if(!product||choosingVariant!==id)throw new Error('销售规格选择已过期，请重新打开。');
+        const group=product.source?.variant_groups?.[Number(button.dataset.groupIndex)];
+        const value=button.dataset.optionLabel;
+        if(!group?.values.some(o=>o.label===value))throw new Error('不是当前拼多多商品的真实规格选项。');
+        const current=new Set(multiVariantState.selected[group.name]||[]);
+        if(current.has(value))current.delete(value);else current.add(value);
+        multiVariantState.selected[group.name]=[...current];
+        multiVariantState.included=[];
+        const view=document.querySelector('#wb-dialog .wb-sku-picker');
+        if(view)view.outerHTML=renderMultiVariantPicker(product,multiVariantState);
+        return;
+      }
+      if(action==='variant-multi-save'){
+        const product=getState().products.find(p=>p.id===id);
+        if(!product||choosingVariant!==id)throw new Error('销售规格选择已过期，请重新打开。');
+        const holder=document.querySelector('#wb-dialog .wb-sku-picker');
+        const groups=product.source.variant_groups||[];
+        const combos=combinationsOf(multiVariantState.selected,groups);
+        if(!combos?.length)throw new Error('请至少勾选一个有效进货组合，最多20个。');
+        const axis=holder.querySelector('[data-wf-rule-axis]')?.value||multiVariantState.axis;
+        const axis_label=holder.querySelector('[data-wf-axis-label]')?.value.trim();
+        const notes=holder.querySelector('[data-wf-rule-notes]')?.value.trim()||'';
+        const variants=combos.map((selection,index)=>({selection,ozon_value:holder.querySelector(`[data-wf-variant-value="${index}"]`)?.value.trim(),include:holder.querySelector(`[data-wf-variant-include="${index}"]`)?.checked})).filter(item=>item.include);
+        if(!variants.length)throw new Error('请勾选至少一行实际要出售的规格组合。');
+        const result=await api(`/api/products/${encodeURIComponent(id)}/variants`,{axis,axis_label,notes,variants:variants.map(({include,...item})=>item)});
+        choosingVariant=null;
+        document.querySelector('#wb-dialog')?.close();
+        await refresh();
+        const created=result.created||[];
+        if(created.length&&getWorkflow().capabilities?.codex?.available){
+          let started=0,failed=0;
+          for(const child of created){
+            try{await api(`/api/products/${encodeURIComponent(child.id)}/codex`,{mode:'automatic',ui_check:true});started++;}
+            catch{failed++;}
+          }
+          await refresh();
+          toast(`已建立 ${created.length} 个新规格、沿用 ${result.reused?.length||0} 个；自动启动 Codex ${started} 个${failed?'，失败 '+failed+' 个，请到商品卡片重试':''}。`,failed?'error':'success');
+        }else toast(`已建立 ${created.length} 个新规格、沿用 ${result.reused?.length||0} 个；${created.length?'本机 Codex 未就绪，请到商品卡片启动转换。':'没有创建重复商品。'}`,'success');
         return;
       }
       if(action==='variant-choice'){

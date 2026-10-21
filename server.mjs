@@ -18,6 +18,7 @@ import { buildSourceBundle, parseConversionBundle, conversionBundleSchema } from
 import { createZip } from './lib/zip.mjs';
 import { createWorkflow } from './lib/workflow.mjs';
 import { getPublication, updateStock } from './lib/publication.mjs';
+import { normalizeVariantPlan, validateOzonVariantGroup } from './lib/variant-plan.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const sha = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -56,7 +57,7 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
   const fingerprint = products => sha({ clientId: store.state.settings.clientId, key: sha(apiKey), allowEstimates: store.state.settings.allowEstimates, products: products.map(p => ({ id: p.id, revision: p.revision, hash: p.sourceHash, draft: p.draft, contentReview: p.contentReview ?? null })) });
 
   function addSource(state, source, sample = false) {
-    const existing = state.products.find(p => p.source.url === source.url && p.sample === sample);
+    const existing = state.products.find(p => p.source.url === source.url && p.sample === sample && !p.variantParentId);
     // A later ordinary recapture must not erase the user's confirmed choices
     // while the option inventory is unchanged. Changed options require re-selection.
     if (existing?.source?.selected_variant?.length && !source.selected_variant?.length
@@ -64,6 +65,7 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
       source = { ...source, selected_variant: structuredClone(existing.source.selected_variant) };
     }
     const hash = effectiveSourceHash(source, existing?.supplemental, existing?.listingContext);
+    if(existing?.variantSourceOnly && existing.sourceHash!==hash && state.products.some(p=>p.variantParentId===existing.id))throw new InputError('原货源已经拆分为多个 SKU，不能直接覆盖采集资料。请另建货源或先处理子商品。',409);
     if (existing) {
       if (existing.sourceHash === hash) return { product: existing, duplicate: true };
       if (existing.status === 'imported') throw new InputError('该商品已导入 Ozon；来源变更不能重置已导入状态或触发重新发布。', 409);
@@ -155,6 +157,7 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
     const results = [];
     for (const [index, product] of products.entries()) {
       let checked = local[index];
+      if (product.variantSourceOnly) checked.errors.push('这是多规格货源母商品，不能单独发布；请选择已创建的销售规格子商品。');
       if (locked(product)) checked.errors.push('已有未完成或结果不确定的导入任务，请先查询任务。');
       if (product.status === 'imported') checked.errors.push('该商品已导入 Ozon，本流程不会再次发布已导入商品。');
       const duplicate = store.state.products.find(p => p.id !== product.id && p.draft?.offer_id && p.draft.offer_id === product.draft?.offer_id);
@@ -170,12 +173,16 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
             metadata.set(key, response.result);
             await store.transact(state => { state.categories[key] = { description_category_id: d.description_category_id, type_id: d.type_id, fetchedAt: now(), attributes: response.result }; });
           }
-          const previousErrors = checked.errors.filter(e => e.includes('任务') || e.includes('offer_id 与商品') || e.includes('不会再次发布'));
+          const previousErrors = checked.errors.filter(e => e.includes('任务') || e.includes('offer_id 与商品') || e.includes('不会再次发布') || e.includes('货源母商品'));
           liveAttributes = metadata.get(key);
           checked = { id: product.id, ...ozon.validateDraft(d, { requiredAttributes: metadata.get(key), sample: product.sample, allowEstimates: store.state.settings.allowEstimates }) };
           checked.errors.push(...previousErrors);
         } catch (error) { checked.errors.push(`无法读取实时类目属性：${error.message}`); }
       } else checked.errors.push('尚未连接 Ozon，无法校验实时类目必填属性。可先完成本地内容转换。');
+      if(product.source?.ozon_variant){
+        const siblings=store.state.products.filter(p=>p.variantParentId===product.variantParentId);
+        checked.errors.push(...validateOzonVariantGroup(product,siblings,ids,liveAttributes));
+      }
       const content = validateContentReview(product.contentReview, product, { attributes: liveAttributes });
       checked.errors.push(...content.errors);
       if (content.valid && liveAttributes) {
@@ -291,7 +298,8 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
       if (match && req.method === 'PATCH') {
         const data = await readJson(req);
         json(res, await store.transact(state => {
-          const p = find(state.products, match[1]); if (locked(p) || p.status === 'imported') throw new InputError('商品正在导入、结果不确定或已导入；不能修改资料以重新发布。', 409);
+          const p = find(state.products, match[1]); if (p.variantSourceOnly && 'draft' in data) throw new InputError('多规格货源母商品不应保存发布草稿，请编辑选定的销售 SKU 子商品。',409); if (locked(p) || p.status === 'imported') throw new InputError('商品正在导入、结果不确定或已导入；不能修改资料以重新发布。', 409);
+          if ('source' in data && p.variantSourceOnly && state.products.some(child=>child.variantParentId===p.id)) throw new InputError('多规格母商品已有子商品，不能直接覆盖采集资料；请另建货源或先处理子商品。',409);
           if ('source' in data) { const source = normalizeSource(data.source); const hash = effectiveSourceHash(source, p.supplemental, p.listingContext); if (hash !== p.sourceHash) { p.source = source; p.sourceHash = hash; p.draft = null; p.contentReview = null; p.convertedImages = []; p.imageText = null; p.imageTextHash = null; p.status = 'collected'; } }
           if ('draft' in data) { p.draft = checkDraftShape(data.draft); p.contentReview = null; p.status = 'converted'; }
           p.revision++; p.updatedAt = now(); p.errors = []; return { product: p };
@@ -300,9 +308,51 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
       if (match && req.method === 'DELETE') {
         await readJson(req);
         json(res, await store.transact(state => {
-          const p = find(state.products, match[1]); if (locked(p) || p.status === 'imported' || state.workflowTasks?.some(task => task.product_id === p.id && task.status === 'running')) throw new InputError('存在运行中的任务、未核对回执或已导入 Ozon 的商品，不能删除本机记录。可先处理任务或将其移出工作区。', 409);
+          const p = find(state.products, match[1]); if(state.products.some(child=>child.variantParentId===p.id))throw new InputError('货源下仍有销售变体，先处理子商品，不能删除母商品追溯。',409); if (locked(p) || p.status === 'imported' || state.workflowTasks?.some(task => task.product_id === p.id && task.status === 'running')) throw new InputError('存在运行中的任务、未核对回执或已导入 Ozon 的商品，不能删除本机记录。可先处理任务或将其移出工作区。', 409);
           state.products = state.products.filter(item => item.id !== p.id); return { deleted: true };
         })); return;
+      }
+      match = route.match(/^\/api\/products\/([^/]+)\/variants$/);
+      if (match && req.method === 'POST') {
+        const data = await readJson(req);
+        json(res, await store.transact(state=>{
+          const parent=find(state.products,match[1]);
+          if(parent.variantParentId)throw new InputError('请选择拼多多原货源商品，而不是已拆分的单个 Ozon 规格。',409);
+          if(parent.sample||locked(parent)||parent.status==='imported'||state.workflowTasks?.some(t=>t.product_id===parent.id&&t.status==='running'))throw new InputError('商品已有运行中或线上任务，暂不能拆分销售规格。',409);
+          const plan=normalizeVariantPlan(parent.source,data);
+          const prior=state.products.filter(p=>p.variantParentId===parent.id);
+          if(prior.length&&prior.some(p=>locked(p)||p.status==='imported'))throw new InputError('已有变体提交或导入 Ozon，不能重排该组；请保留历史并另建新组。',409);
+          const familyKey=`PDD-${parent.id.replaceAll('-','').slice(0,32).toUpperCase()}`;
+          const created=[],reused=[];
+          for(const entry of plan.variants){
+            const existed=prior.find(p=>JSON.stringify(p.source.selected_variant||[])===JSON.stringify(entry.selection));
+            if(existed){
+              const mapped=existed.source.ozon_variant;
+              if(mapped?.axis!==plan.axis||mapped?.axis_label!==plan.axis_label||mapped?.value!==entry.ozon_value||mapped?.notes!==plan.notes)throw new InputError('已有该进货规格，但 Ozon 显示规则不同。请先删除尚未发布的旧变体，再重新生成。',409);
+              reused.push(existed);continue;
+            }
+            if(prior.length+created.length>=20)throw new InputError('每个货源最多创建20个销售变体。');
+            const variantSource=normalizeSource({...parent.source,selected_variant:entry.selection,ozon_variant:{axis:plan.axis,axis_label:plan.axis_label,value:entry.ozon_value,family_key:familyKey,notes:plan.notes}});
+            const id=randomUUID(),productNo=state.settings.nextProductNo++,createdAt=now();
+            const item={id,productNo,source:variantSource,sourceHash:effectiveSourceHash(variantSource,parent.supplemental,parent.listingContext),variantParentId:parent.id,variantFamilyKey:familyKey,draft:null,contentReview:null,status:'collected',sample:false,errors:[],taskId:null,revision:1,createdAt,updatedAt:createdAt,
+              ...(parent.supplemental?{supplemental:structuredClone(parent.supplemental)}:{}),
+              ...(parent.listingContext?{listingContext:structuredClone(parent.listingContext)}:{})};
+            // Supplemental references are parent-owned local files. Do not copy image paths
+            // into a new child as though the child's image bytes had been downloaded.
+            if(item.supplemental?.images?.length)delete item.supplemental.images;
+            created.push(item);
+          }
+          if(!created.length&&!reused.length)throw new InputError('没有选中可创建的规格。');
+          parent.variantSourceOnly=true;
+          parent.variantFamilyKey=familyKey;
+          parent.variantAxis=plan.axis;
+          parent.variantAxisLabel=plan.axis_label;
+          parent.variantRuleNotes=plan.notes;
+          parent.updatedAt=now();
+          state.products.unshift(...created);
+          return {parent_id:parent.id,created:created.map(p=>({id:p.id,productNo:p.productNo,selected_variant:p.source.selected_variant,ozon_variant:p.source.ozon_variant})),reused:reused.map(p=>({id:p.id,productNo:p.productNo})),message:'已为每个选定进货规格创建独立本机商品。Codex 后续逐规格转换；真正的 Ozon 同卡变体需要实时类目属性审核。'};
+        }));
+        return;
       }
       match = route.match(/^\/api\/products\/([^/]+)\/workspace-visibility$/);
       if (match && req.method === 'POST') {
