@@ -77,3 +77,5 @@ main{margin-left:220px}.topbar{background:#f4f3ed;border-bottom:1px solid #e3e5d
 .wb-sku-error{font-size:12px;color:#9c423c}
 .wb-sku-multi>.button{justify-self:start}
 @media(max-width:600px){.wb-sku-combo{grid-template-columns:1fr}}
+
+.wb-variant-family{display:inline-block;margin:4px 0 4px 5px;font-size:11px;font-weight:600;color:#7d6945;background:#faf5e9;border:1px solid #e9e0cb;border-radius:4px;padding:2px 6px}
