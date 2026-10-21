@@ -293,7 +293,7 @@ function renderWorkspace() {
 }
 
 function filteredProducts() {
-    return state.products.filter(product => (filter === 'all' || (filter === 'submitted' ? ['submitted','imported'].includes(product.status) : product.status === filter)) && (!query || `${title(product)} ${product.source?.title || ''} ${productLabel(product)} ${product.id} ${productOffer(product)} ${product.ozonSku || product.ozonReference?.sku || ''} ${product.ozonProductId || product.ozonReference?.product_id || ''} ${procurement(product).search_terms.join(' ')}`.toLowerCase().includes(query.toLowerCase())));
+    return state.products.filter(product => !product.archivedFromWorkbench && (filter === 'all' || (filter === 'submitted' ? ['submitted','imported'].includes(product.status) : product.status === filter)) && (!query || `${title(product)} ${product.source?.title || ''} ${productLabel(product)} ${product.id} ${productOffer(product)} ${product.ozonSku || product.ozonReference?.sku || ''} ${product.ozonProductId || product.ozonReference?.product_id || ''} ${procurement(product).search_terms.join(' ')}`.toLowerCase().includes(query.toLowerCase())));
 }
 
 function renderProductRegion() {
