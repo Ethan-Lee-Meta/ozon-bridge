@@ -122,3 +122,49 @@ test('selected variants appear in product card summary',()=>{
   assert.match(html,/颜色：灰色 \/ 套餐：单个装/);
   assert.match(html,/更改销售规格/);
 });
+
+test('all product cards have safe local remove actions and published items are recoverably archived',()=>{
+  const product=(id,productNo,status)=>({id,productNo,status,source:{title:'商品 '+id,images:[]},errors:[]});
+  const html=renderWorkbench({products:[
+    product('new-item',1,'collected'),
+    product('reviewed-item',2,'converted'),
+    product('published-item',3,'imported'),
+    product('unknown-item',4,'unknown')
+  ]},{tasks:[]});
+  assert.match(html,/data-wf-action="product-delete" data-id="new-item"/);
+  assert.match(html,/data-wf-action="product-delete" data-id="reviewed-item"/);
+  assert.match(html,/data-wf-action="product-archive" data-id="published-item"/);
+  assert.match(html,/data-wf-action="product-archive" data-id="unknown-item"/);
+  assert.equal((html.match(/data-wf-action="product-delete"/g)||[]).length,2);
+  assert.match(html,/商品 #0001/);
+  assert.match(html,/商品 #0004/);
+});
+
+test('archived products disappear from active cards and can be restored without dropping local product identity',()=>{
+  const product=(id,no,archivedFromWorkbench)=>({
+    id,productNo:no,archivedFromWorkbench,status:'imported',source:{title:'已发布商品',images:[]},errors:[]
+  });
+  const html=renderWorkbench({products:[product('archive-uuid',7,true),product('active-uuid',8,false)]},{tasks:[]});
+  assert.match(html,/商品工作区 <span>1<\/span>/);
+  assert.match(html,/已移出工作区 · 1 件（可恢复）/);
+  assert.match(html,/data-wf-action="product-restore" data-id="archive-uuid"/);
+  assert.doesNotMatch(html,/data-wf-action="product-archive" data-id="archive-uuid"/);
+  assert.match(html,/商品 #0007/);
+  assert.match(html,/商品 #0008/);
+});
+
+test('missing server-issued numbers are diagnosed instead of looking like correct product identifiers',()=>{
+  const product={id:'abcdefa0-1234-5678',source:{title:'历史商品',images:[]},status:'collected',errors:[]};
+  assert.match(productLabel(product),/编号待同步/);
+  const html=renderWorkbench({products:[product]},{tasks:[]});
+  assert.match(html,/检测到旧版商品没有正式编号/);
+  assert.match(html,/重新启动最新版程序/);
+  assert.doesNotMatch(html,/商品 abcdefa0/);
+});
+
+test('a running workflow task disables deletion of its product card',()=>{
+  const product={id:'busy-uuid',productNo:21,source:{title:'正在转换',images:[]},status:'collected',errors:[]};
+  const html=renderWorkbench({products:[product]},{tasks:[{id:'x',product_id:'busy-uuid',status:'running',message:'测试中'}]});
+  assert.match(html,/任务进行中，暂不可删除/);
+  assert.doesNotMatch(html,/data-wf-action="product-delete" data-id="busy-uuid"/);
+});
