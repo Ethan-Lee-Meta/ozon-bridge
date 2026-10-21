@@ -9,6 +9,10 @@
 旧 `omit_brand` 模式只为历史记录保留兼容，不再作为默认。无品牌字典未查到、实物有品牌或证据不足时保留阻断项，不因拼多多页面标题有品牌就直接要求更换货源，其他可核实内容继续转换。
 
 
+## 规格选择与自动化约定
+
+用户唯一必须选择的商品输入是“准备实际下单销售的规格”（颜色、尺寸、套餐等）。由商品桥采集页面规格弹层里的真实备选项，并在本机工作台用图文选项卡完成 `source.selected_variant`；所有其他可取得的信息交给软件与 Codex 调查、计算、生成和验证。不要再要求用户直接编辑 `draft.missing_fields` 来掩盖缺口。没有采集到真实选项时，回到原商品页重新打开规格弹层采集；没有SKU价格、供货量、品牌实物或Ozon类目凭据时必须保留未证实状态。保存选择会变更 `source_hash` 并使先前转换及审核失效，新任务以最新来源批次为准。只做自动转换、**不自动发布**。
+
 ## v2 软件往返入口
 
 按本次 `CODEX-TASK.md` 冻结的版本执行；“Codex 内容转换”页显示可编辑指令、固定清理规则和修改理由。可用 `bridge-cli.mjs capture-link / prepare / ocr / handoff / convert / import-result / validate / publish / stock / publication-status`，参数见 [BRIDGE-CLI.md](BRIDGE-CLI.md)。直接使用已展示的程序绝对路径，批次目录不是程序根目录。
