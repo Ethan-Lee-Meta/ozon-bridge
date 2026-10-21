@@ -144,6 +144,7 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
     const local = products.map(product => ({ id: product.id, ...ozon.validateDraft(product.draft, { sample: product.sample, allowEstimates: store.state.settings.allowEstimates }) }));
     const metadata = new Map();
     const brandDictionaries = new Map();
+    const policyMetadata = {};
     const results = [];
     for (const [index, product] of products.entries()) {
       let checked = local[index];
@@ -153,6 +154,7 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
       if (duplicate) checked.errors.push(`offer_id 与商品 ${duplicate.source.title} 重复。请为不同商品使用不同编号。`);
       const d = product.draft;
       let liveAttributes;
+      let reviewedDictionaryValues;
       if (apiKey && store.state.settings.clientId && d?.description_category_id > 0 && d?.type_id > 0) {
         const key = `${d.description_category_id}:${d.type_id}`;
         try {
@@ -187,12 +189,14 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
               }
               brandDictionaries.set(dictionaryKey, values);
             }
-            checked.errors.push(...validateContentReview(product.contentReview, product, { attributes: liveAttributes, brandDictionaryValues: brandDictionaries.get(dictionaryKey) }).errors);
+            reviewedDictionaryValues = brandDictionaries.get(dictionaryKey);
+            checked.errors.push(...validateContentReview(product.contentReview, product, { attributes: liveAttributes, brandDictionaryValues: reviewedDictionaryValues }).errors);
           }
           if (!checked.errors.length) checked.errors.push(...(await verifyContentReviewImages(product.contentReview, product, directory, { ...imageOptions, allowedHosts: workflow.allowedMediaHosts, refresh: true })).errors);
         } catch (error) { checked.errors.push(`内容发布审核未通过：${error.message}`); }
       }
       checked.valid = checked.errors.length === 0;
+      if (checked.valid) policyMetadata[product.id] = { attributes: structuredClone(liveAttributes), brandDictionaryValues: reviewedDictionaryValues ? structuredClone(reviewedDictionaryValues) : undefined };
       results.push(checked);
     }
     let validationToken = null;
@@ -202,7 +206,7 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
     }
     if (results.every(result => result.valid)) {
       validationToken = randomBytes(24).toString('hex');
-      validations.set(validationToken, { ids: [...ids], fingerprint: fingerprint(products), items, expires: Date.now() + 5 * 60 * 1000 });
+      validations.set(validationToken, { ids: [...ids], fingerprint: fingerprint(products), items, policyMetadata, expires: Date.now() + 5 * 60 * 1000 });
     }
     for (const [key, entry] of validations) if (entry.expires < Date.now()) validations.delete(key);
     return { results: results.map(({ item, ...result }) => result), items, validationToken, note: '校验不等同于 Ozon 审核通过。图片可访问性、字典成员关系和平台规则仍以 Ozon 返回结果为准。' };
@@ -548,7 +552,9 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
         const products = selectProducts(store.snapshot(), data.ids);
         if (fingerprint(products) !== token.fingerprint || products.some(p => p.sample || locked(p) || p.status === 'imported')) throw new InputError('商品、凭据或状态已变化，请重新校验。', 409);
         for (const product of products) {
-          const policy = validateContentReview(product.contentReview, product);
+          const verifiedMetadata = token.policyMetadata?.[product.id];
+          if (!Array.isArray(verifiedMetadata?.attributes)) throw new InputError('缺少本次预检的实时类目属性快照，请重新校验。', 409);
+          const policy = validateContentReview(product.contentReview, product, verifiedMetadata);
           if (!policy.valid) throw new InputError(`内容发布审核未通过：${policy.errors.join('；')}`, 409);
           const images = await verifyContentReviewImages(product.contentReview, product, directory);
           if (!images.valid) throw new InputError(`审核图片已变化：${images.errors.join('；')}`, 409);

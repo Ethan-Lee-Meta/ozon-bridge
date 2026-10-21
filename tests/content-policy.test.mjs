@@ -47,6 +47,8 @@ test('review: canonical JSON ignores object insertion order and retains image/at
 
 test('review: pending template is schema-valid and cannot pass publishing checks', () => {
   const p = product(), record = pendingContentReview(p);
+  assert.equal(record.brand.mode, 'no_brand', 'new drafts request the category real no-brand dictionary by default');
+  assert.equal(record.brand.product_unbranded, null, 'PDD source title is not proof of the selected physical SKU brand');
   assert.equal(record.images[0].watermark, null);
   assert.equal(record.images[0].sha256, '');
   validateContentReviewEnvelope({ schema_version: '1.0', kind: 'ozon-content-review', products: [record] });
