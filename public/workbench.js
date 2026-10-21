@@ -16,7 +16,7 @@ export function classifyMissingField(value) {
   const raw=String(value||'').trim();
   const key=raw.split(/[:：]/,1)[0].trim().toLowerCase();
   const guide={
-    selected_variant:['01 · 规格采集','确认实际购买/发货的颜色、规格和包含物；回到来源资料记录具体 SKU，重新生成与其匹配的草稿。','edit','编辑来源与规格'],
+    selected_variant:['01 · 规格采集','确认实际购买/发货的颜色、规格和包含物；来源资料一旦修改，旧草稿和审核失效，需按确认的 SKU 重新转换。','edit','编辑来源与规格'],
     price:['03 · 定价转换','页面展示价不是确认的 SKU 采购成本，更不是 Ozon 售价。核实采购价、店铺币种、汇率及物流/平台费用，再计算草稿售价。','edit','编辑草稿/售价'],
     description_category_id:['03 · Ozon 类目','连接当前 Ozon 店铺，查询真实类目树并填写 description_category_id；不要猜测 ID。','go-settings','查询 Ozon 类目'],
     type_id:['03 · Ozon 类目','在已选类目下取得对应 type_id，再检查平台要求的属性。','go-settings','查询商品类型'],
