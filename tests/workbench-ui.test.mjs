@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { renderCaptureStatus, renderWorkbench, renderActivity } from '../public/workbench.js';
+import { renderCaptureStatus, renderWorkbench, renderActivity, productLabel, classifyMissingField } from '../public/workbench.js';
 
 const url='https://mobile.yangkeduo.com/goods1.html?ps=EyNivHd4GD';
 const capture=(status,message='等待采集')=>({id:'test-job',url,status,message,created_at:'2026-10-21T00:00:00Z',updated_at:'2026-10-21T00:00:00Z'});
@@ -32,4 +32,55 @@ test('capture UI: job messages and untrusted urls are escaped',()=>{
   const html=renderCaptureStatus({captures:[{...capture('opening','<script>alert(1)</script>'),url:'https://example.com/?x=" onclick="attack()'}]});
   assert.doesNotMatch(html,/<script>/);
   assert.doesNotMatch(html,/onclick="attack/);
+});
+
+test('stable product number is displayed in every card without depending on its list position',()=>{
+  const product=(id,productNo,title)=>({id,productNo,source:{title,images:[]},status:'converted',draft:{missing_fields:[],images:[]},errors:[]});
+  const a=product('a-uuid',19,'办公记忆棉坐垫');
+  const b=product('b-uuid',3,'车用坐垫');
+  assert.equal(productLabel(a),'商品 #0019');
+  const html=renderWorkbench({products:[a,b]},{});
+  assert.match(html,/商品 #0019/);
+  assert.match(html,/商品 #0003/);
+  const reverse=renderWorkbench({products:[b,a]},{});
+  assert.match(reverse,/商品 #0019/);
+  assert.match(reverse,/商品 #0003/);
+});
+
+test('ten real draft missing-fields are assigned guidance and recovery actions, without declaring any resolved',()=>{
+  const missing=[
+    'selected_variant：尚未选择销售SKU；灰色仅为本次图文测试参考',
+    'price：12.8元是页面展示价，未确认所选SKU采购价及履约费用',
+    'description_category_id：待连接Ozon确认坐垫类目',
+    'type_id：待确认平台商品类型',
+    'category_required_attributes：待获取实时类目属性，核对品牌是否可省略',
+    'depth/width/height/weight：所选SKU及包装方式、毛重未确认；40×40×4cm为图示本体尺寸',
+    'images：3张本机成品待公开托管及最终URL字节复核',
+    'market：俄罗斯市场依据待保存到发布上下文',
+    'brand_omission：用户保留现有货源；发布图文去品牌，需Ozon实时类目确认品牌可省略',
+    'converted_images_public_urls',
+  ];
+  const stages=missing.map(item=>classifyMissingField(item));
+  assert.equal(stages.length,10);
+  assert.ok(stages.every(x=>x.stage!=='待检查'),JSON.stringify(stages));
+  assert.equal(stages[6].action,'host');
+  assert.equal(stages[8].action,'edit');
+  assert.match(stages[8].hint,/旧稿/);
+  const p={id:'seat-uuid',productNo:9,source:{title:'英才星坐垫办公室久坐神器',images:[]},status:'converted',errors:[],draft:{missing_fields:missing,images:[]}};
+  const html=renderWorkbench({products:[p]},{});
+  assert.match(html,/商品 #0009/);
+  assert.match(html,/10 项需要处理/);
+  assert.match(html,/brand_omission/);
+  assert.match(html,/旧稿仍按/);
+  assert.match(html,/data-action="go-settings"/);
+  assert.match(html,/data-action="listing-context"/);
+  assert.match(html,/data-wf-action="host"/);
+  assert.match(html,/data-action="edit"/);
+});
+
+test('draft missing-field text is escaped rather than treated as markup',()=>{
+  const p={id:'seat-uuid',productNo:10,source:{title:'坐垫',images:[]},status:'converted',errors:[],draft:{images:[],missing_fields:['price: <img src=x onerror=alert(1)>']}};
+  const html=renderWorkbench({products:[p]},{});
+  assert.ok(!html.includes('<img src=x onerror=alert(1)>'));
+  assert.ok(html.includes('&lt;img src=x'));
 });
