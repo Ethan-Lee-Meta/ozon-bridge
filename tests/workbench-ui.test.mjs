@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { renderCaptureStatus, renderWorkbench, renderActivity, productLabel, classifyMissingField } from '../public/workbench.js';
+import { renderCaptureStatus, renderWorkbench, renderActivity, productLabel, classifyMissingField, renderVariantPicker } from '../public/workbench.js';
 
 const url='https://mobile.yangkeduo.com/goods1.html?ps=EyNivHd4GD';
 const capture=(status,message='等待采集')=>({id:'test-job',url,status,message,created_at:'2026-10-21T00:00:00Z',updated_at:'2026-10-21T00:00:00Z'});
@@ -83,4 +83,42 @@ test('draft missing-field text is escaped rather than treated as markup',()=>{
   const html=renderWorkbench({products:[p]},{});
   assert.ok(!html.includes('<img src=x onerror=alert(1)>'));
   assert.ok(html.includes('&lt;img src=x'));
+});
+
+test('clickable SKU selector offers only collected choices with image thumbnails and gated confirmation',()=>{
+  const p={id:'sku-test',productNo:7,status:'converted',source:{url:'https://mobile.yangkeduo.com/goods1.html?goods_id=123',title:'坐垫',price:'12.8',variant_groups:[
+    {name:'颜色',values:[{label:'灰色',image:'https://img.pddpic.com/gray.jpg'},{label:'黑色'}]},
+    {name:'尺寸',values:[{label:'40×40 cm'},{label:'45×45 cm'}]}
+  ]},draft:{images:[],missing_fields:['selected_variant：未选择']}};
+  const first=renderVariantPicker(p,{});
+  assert.match(first,/灰色/);
+  assert.match(first,/黑色/);
+  assert.match(first,/data-variant-group-index="1"/);
+  assert.match(first,/data-wf-action="variant-save"/);
+  assert.match(first,/variant-save" data-id="sku-test" disabled/);
+  assert.match(first,/gray\.jpg/);
+  assert.match(first,/页面展示价：12.8/);
+  const complete=renderVariantPicker(p,{颜色:'灰色',尺寸:'40×40 cm'});
+  assert.match(complete,/aria-pressed="true"/);
+  assert.doesNotMatch(complete,/variant-save" data-id="sku-test" disabled/);
+  const card=renderWorkbench({products:[p]},{});
+  assert.match(card,/选择销售规格/);
+  assert.match(card,/尚未选择销售规格/);
+  assert.match(card,/data-wf-action="variant"/);
+  assert.equal(classifyMissingField('selected_variant：未选').action,'variant');
+});
+
+test('missing variants show recapture instructions without synthetic choice chips',()=>{
+  const p={id:'sku-empty',source:{url:'https://mobile.yangkeduo.com/goods.html?goods_id=123',title:'坐垫'}};
+  const view=renderVariantPicker(p);
+  assert.match(view,/打开选择规格弹层/);
+  assert.match(view,/采集当前商品页/);
+  assert.doesNotMatch(view,/data-wf-action="variant-choice"/);
+});
+
+test('selected variants appear in product card summary',()=>{
+  const p={id:'sku-set',productNo:12,status:'converted',source:{title:'坐垫',images:[],variant_groups:[{name:'颜色',values:[{label:'灰色'}]},{name:'套餐',values:[{label:'单个装'}]}],selected_variant:[{name:'颜色',value:'灰色'},{name:'套餐',value:'单个装'}]},draft:{images:[],missing_fields:[]}};
+  const html=renderWorkbench({products:[p]},{});
+  assert.match(html,/颜色：灰色 \/ 套餐：单个装/);
+  assert.match(html,/更改销售规格/);
 });
