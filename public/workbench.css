@@ -20,3 +20,14 @@ main{margin-left:220px}.topbar{background:#f4f3ed;border-bottom:1px solid #e3e5d
 .wb-capture-guidance{display:block;margin-top:5px;color:#5c6755}
 .wb-capture-help-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:11px}
 .wb-capture-help-actions .button{font-size:12px}
+
+/* Stable product identity and in-place repair guidance */
+.wb-product-number{display:inline-block;margin:5px 0 3px;padding:2px 7px;border:1px solid #d5dfcd;border-radius:4px;font-size:12px;font-weight:700;color:#345b40;letter-spacing:.02em}
+.wb-issues-note{margin:8px 0;color:#5f6b62;font-size:12px;line-height:1.5}
+.wb-issues .wb-issue{padding:11px 0;border-bottom:1px solid #e7ece5;overflow-wrap:anywhere}
+.wb-issues .wb-issue:last-child{border-bottom:0}
+.wb-issue strong{display:block;font-size:12px;color:#345b40}
+.wb-issue p{margin:5px 0;font-size:12px;line-height:1.55}
+.wb-issue-description{font-weight:600}
+.wb-issue-guidance{color:#616d62}
+.wb-issue .row-link{font-size:12px;margin-top:4px}
