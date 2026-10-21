@@ -10,7 +10,7 @@ permissions:
 jobs:
   live-probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -45,4 +45,34 @@ jobs:
             console.error('PDD_NETWORK_FAILURE '+JSON.stringify({name:e.name,message:e.message,cause:e.cause?.code||e.cause?.message||null}));
             process.exitCode=1;
           }
+          NODE
+      - name: Install isolated browser runtime
+        run: |
+          npm install --no-save --no-package-lock playwright@1.56.1
+          npx playwright install chromium
+      - name: Execute actual collector on public live browser page
+        run: |
+          node --input-type=module <<'NODE'
+          import {readFile} from 'node:fs/promises';
+          import {chromium} from 'playwright';
+          const url='https://mobile.yangkeduo.com/goods1.html?ps=EyNivHd4GD';
+          let browser;
+          try {
+            browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+            const page=await browser.newPage({locale:'zh-CN',viewport:{width:1280,height:820},userAgent:'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36'});
+            const response=await page.goto(url,{waitUntil:'domcontentloaded',timeout:45000});
+            await page.waitForTimeout(4500);
+            await page.evaluate(()=>window.scrollTo(0,document.body.scrollHeight));
+            await page.waitForTimeout(1600);
+            const collector=await readFile('extension/collector.mjs','utf8');
+            await page.addScriptTag({content:collector.replace('export function collectProductPage','function collectProductPage')+'\nwindow.__realCollect=collectProductPage;'});
+            const data=await page.evaluate(()=>{try{return {value:window.__realCollect()}}catch(error){return {error:String(error.message)}}});
+            const info=await page.evaluate(()=>({pageTitle:document.title,bodyText:(document.body?.innerText||'').slice(0,600)}));
+            const final=new URL(page.url());
+            const value=data.value||{};
+            console.log('LIVE_BROWSER_COLLECTOR_RESULT '+JSON.stringify({httpStatus:response?.status(),finalPath:final.pathname,goodsId:final.searchParams.get('goods_id'),pageTitle:info.pageTitle,collectorError:data.error||null,productTitle:value.title||null,price:value.price||null,imageCount:value.images?.length??0,specCount:value.specs?.length??0,specPreview:value.specs?.slice(0,8)||[],warnings:value.warnings||[],pageTextPreview:info.bodyText}));
+            if(data.error||!value.title||!value.images?.length){console.error('REAL_BROWSER_CAPTURE_NOT_CONFIRMED');process.exitCode=1;}
+            else console.log('REAL_BROWSER_CAPTURE_OBSERVED (still requires physical SKU review, local pairing and Ozon account preflight)');
+          }catch(e){console.error('LIVE_BROWSER_FAILURE '+JSON.stringify({name:e.name,message:e.message?.slice(0,700)}));process.exitCode=1;}
+          finally{if(browser)await browser.close();}
           NODE
