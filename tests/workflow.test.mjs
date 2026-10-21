@@ -47,6 +47,36 @@ test('link jobs require supported URLs, paired extension lease and matching good
   const wf=(await f.request('/api/workflow')).data;assert.equal(wf.extension.connected,true);assert.equal(wf.captures[0].lease,undefined);assert.equal(JSON.stringify(wf).includes(f.session.settings.pairToken),false);
 });
 
+
+test('capture claim failures remain visible and can be retried without accepting the old lease',async t=>{
+  const f=await fixture(t);
+  const job=(await f.request('/api/capture-jobs',{url:source.url})).data.job;
+  assert.equal(job.status,'queued');
+  let wf=(await f.request('/api/workflow')).data;
+  assert.equal(wf.extension.connected,false);
+  assert.equal(wf.captures[0].status,'queued');
+  const headers={'X-App-Token':'',Authorization:`Bearer ${f.session.settings.pairToken}`,Origin:'chrome-extension://'+'a'.repeat(32)};
+  const first=(await f.request('/api/extension/claim',{},headers)).data.job;
+  assert.equal(first.status,'opening');
+  const reported=await f.request(`/api/extension/capture/${job.id}`,{lease:first.lease,message:'插件无法创建新标签页，请手动打开商品页。'},headers);
+  assert.equal(reported.status,200);
+  assert.equal(reported.data.job.status,'waiting_user');
+  wf=(await f.request('/api/workflow')).data;
+  assert.match(wf.captures[0].message,/无法创建新标签页/);
+  assert.equal(wf.captures[0].lease,undefined);
+  const retried=await f.request(`/api/capture-jobs/${job.id}/retry`,{});
+  assert.equal(retried.status,200);
+  assert.equal(retried.data.job.status,'queued');
+  const second=(await f.request('/api/extension/claim',{},headers)).data.job;
+  assert.notEqual(second.lease,first.lease);
+  const old=await f.request(`/api/extension/capture/${job.id}`,{lease:first.lease,source},headers);
+  assert.equal(old.status,409);
+  const done=await f.request(`/api/extension/capture/${job.id}`,{lease:second.lease,source},headers);
+  assert.equal(done.status,200,JSON.stringify(done.data));
+  await f.app.workflow.waitForIdle();
+  assert.equal(f.app.store.state.captureJobs[0].status,'completed');
+});
+
 test('prepare exposes partial OCR failure and preserves original evidence',async t=>{
   const f=await fixture(t,{ocrOptions:{capability:{available:true,engine:'test'},runner:async()=>{throw new Error('Image unreadable');}}});
   const p=await f.capture();const started=await f.request(`/api/products/${p.id}/prepare`,{});assert.equal(started.status,200);

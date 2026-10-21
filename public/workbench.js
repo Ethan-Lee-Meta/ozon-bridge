@@ -6,13 +6,31 @@ const taskTypes={prepare:'下载与整理',ocr:'本机文字识别',codex:'Codex
 const taskStates={running:'进行中',needs_attention:'部分完成 · 待处理',completed:'已完成',failed:'未完成',interrupted:'已中断',queued:'等待浏览器',opening:'打开商品页',waiting_user:'需要操作',cancelled:'已取消'};
 function imageUrl(value){try{const u=new URL(value);return ['https:','http:'].includes(u.protocol)?u.href:'';}catch{return '';}}
 
+export function renderCaptureStatus(wf={}) {
+  const jobs=wf.captures||[];
+  const job=jobs.find(item=>['queued','opening','waiting_user'].includes(item.status))||jobs[0];
+  if(!job)return '<div id="wb-capture-status"></div>';
+  const active=['queued','opening','waiting_user'].includes(job.status);
+  const connected=Boolean(wf.extension?.connected);
+  const action=active
+    ? `<div class="wb-capture-help-actions"><a class="button secondary small" href="${esc(job.url)}" target="_blank" rel="noopener noreferrer">手动打开商品页 ↗</a>${btn('capture-retry','重新领取',job.id)}${btn('capture-cancel','取消任务',job.id)}</div>`
+    : '';
+  const guidance=job.status==='queued'
+    ? connected?'插件正在轮询领取任务，通常需要约30秒；新标签页会在安装并配对该插件的浏览器里打开。若自行手动采集并发送成功，请取消尚未领取的自动任务，避免随后重复弹出标签页。':'当前未检测到已配对扩展。请重新加载扩展、保存配对码，再打开扩展图标触发领取。'
+    : job.status==='opening'?'插件已领取任务。如果未弹出商品页，请手动打开链接并点击扩展采集；也可以点击“重新领取”。'
+    : job.status==='waiting_user'?'请在商品页完成登录及规格选择，然后点击扩展的“采集当前商品页”→“发送到本机工作台”。'
+    : job.status==='completed'?'商品已保存到工作台；如商品卡片尚未出现，请点“刷新”。'
+    : '';
+  return `<div id="wb-capture-status" class="wb-capture-status" role="status" aria-live="polite"><strong>最近采集：${esc(taskStates[job.status]||job.status)}</strong><p>${esc(job.message||'')}${guidance?'<span class="wb-capture-guidance">'+esc(guidance)+'</span>':''}</p>${action}</div>`;
+}
+
 export function renderWorkbench(state,wf={}) {
   const products=state.products||[],connection=wf.extension?.connected;
   return `<section class="wb-hero">
     <div><div class="wb-eyebrow">PRODUCT BRIDGE / 商品桥 2.0</div><h1>从一个链接，<br>到一件准备好的商品。</h1><p>采集、整理、俄语创作和发布，每一步都看得见。</p></div>
     <div class="wb-hero-note"><span>拼多多</span><b>→</b><span>Codex</span><b>→</b><span>Ozon</span><small>原始资料保留本机 · 手动与自动共用流程</small></div>
   </section>
-  <section class="wb-capture"><form data-wf-form="capture"><label for="wb-link">01 / 粘贴商品链接</label><div class="wb-link-row"><input id="wb-link" name="url" type="url" required placeholder="https://mobile.yangkeduo.com/goods.html?goods_id=…" autocomplete="off"> <button class="button primary" type="submit">获取商品资料 <span>↗</span></button></div></form><div class="wb-capture-footer"><span class="wb-connection ${connection?'online':''}">${connection?'采集浏览器已连接':'采集浏览器待连接 · 连接后约30秒内领取任务'}</span><div><button class="row-link" data-action="go-settings">连接插件</button><button class="row-link" data-action="manual">手动录入</button><button class="row-link" data-action="import-source">导入资料</button></div></div></section>
+  <section class="wb-capture"><form data-wf-form="capture"><label for="wb-link">01 / 粘贴商品链接</label><div class="wb-link-row"><input id="wb-link" name="url" type="url" required placeholder="https://mobile.yangkeduo.com/goods.html?goods_id=…" autocomplete="off"> <button class="button primary" type="submit">获取商品资料 <span>↗</span></button></div></form><div class="wb-capture-footer"><span class="wb-connection ${connection?'online':''}">${connection?'采集浏览器已连接':'采集浏览器待连接 · 连接后约30秒内领取任务'}</span><div><button class="row-link" data-action="go-settings">连接插件</button><button class="row-link" data-action="manual">手动录入</button><button class="row-link" data-action="import-source">导入资料</button></div></div>${renderCaptureStatus(wf)}</section>
   <aside class="wb-rules"><strong>发布内容清理规则</strong><p>文字和图片均去掉：<b>商品自身品牌、店名及商家信息、客服与联系方式、发货时效、退货及售后宣传。</b>配件可保留有依据的兼容品牌 / 型号。原始资料保留用于核对。</p><button class="row-link" data-view="rules">查看完整规则 ↗</button></aside>
   <ol class="wb-steps"><li><span>01</span><b>获取资料</b><small>正常浏览器采集</small></li><li><span>02</span><b>查看与下载</b><small>原图 + 文字 + OCR</small></li><li><span>03</span><b>交给 Codex</b><small>俄语图文与场景图</small></li><li><span>04</span><b>导入并发布</b><small>检查后上架，核对结果</small></li></ol>
   <section class="wb-products"><div class="wb-section-title"><div><h2>商品工作区 <span>${products.length}</span></h2><p>选择下一步。高级资料随时可以展开修改。</p></div><button type="button" class="button primary wb-upload" data-wf-action="choose-import">导入转换结果</button><input id="wb-file-upload" type="file" data-wf-upload accept=".json,application/json" hidden></div>
@@ -36,7 +54,7 @@ function productCard(p,wf){
 }
 export function renderActivity(wf={}) {
   const entries=[...(wf.captures||[]).map(t=>({...t,type:'capture'})),...(wf.tasks||[])].sort((a,b)=>b.created_at.localeCompare(a.created_at)).slice(0,20);
-  return `<section class="wb-activity"><div class="wb-section-title"><div><h2>操作记录</h2><p>同一份记录，检查手动与自动操作的真实结果。</p></div><span>${entries.length} 条最近记录</span></div>${entries.length?entries.map(t=>`<article class="wb-log"><span class="wb-log-dot ${esc(t.status)}"></span><div><div class="wb-log-title"><b>${esc(t.type==='capture'?'链接采集':taskTypes[t.type]||t.type)}</b><span>${esc(taskStates[t.status]||t.status)}</span><time>${time(t.created_at)}</time></div><p>${esc(t.error||(t.type==='capture'&&t.status==='completed'?'商品采集完成；下载与识字结果见独立整理记录。':t.message)||'')}</p>${t.type==='capture'?`<a href="${esc(t.url)}" target="_blank" rel="noopener noreferrer">查看本次商品链接 ↗</a>`:''}${t.type==='capture'&&['waiting_user','queued'].includes(t.status)?`<div class="actions">${btn('capture-retry','重新领取',t.id)}${btn('capture-cancel','取消',t.id)}</div>`:''}${t.output||t.navigation?`<details><summary>查看输出与检查结果</summary><pre class="wb-json">${esc(JSON.stringify(t.output||t.navigation,null,2))}</pre></details>`:''}${t.output?.prompt_suggestion?btn('apply-suggestion','检查并应用提示词优化',t.id):''}</div></article>`).join(''):'<p class="wb-empty-log">还没有操作记录。采集、识别和转换后会显示在这里。</p>'}</section>`;
+  return `<section class="wb-activity"><div class="wb-section-title"><div><h2>操作记录</h2><p>同一份记录，检查手动与自动操作的真实结果。</p></div><span>${entries.length} 条最近记录</span></div>${entries.length?entries.map(t=>`<article class="wb-log"><span class="wb-log-dot ${esc(t.status)}"></span><div><div class="wb-log-title"><b>${esc(t.type==='capture'?'链接采集':taskTypes[t.type]||t.type)}</b><span>${esc(taskStates[t.status]||t.status)}</span><time>${time(t.created_at)}</time></div><p>${esc(t.error||(t.type==='capture'&&t.status==='completed'?'商品采集完成；下载与识字结果见独立整理记录。':t.message)||'')}</p>${t.type==='capture'?`<a href="${esc(t.url)}" target="_blank" rel="noopener noreferrer">查看本次商品链接 ↗</a>`:''}${t.type==='capture'&&['waiting_user','queued','opening'].includes(t.status)?`<div class="actions">${btn('capture-retry','重新领取',t.id)}${btn('capture-cancel','取消',t.id)}</div>`:''}${t.output||t.navigation?`<details><summary>查看输出与检查结果</summary><pre class="wb-json">${esc(JSON.stringify(t.output||t.navigation,null,2))}</pre></details>`:''}${t.output?.prompt_suggestion?btn('apply-suggestion','检查并应用提示词优化',t.id):''}</div></article>`).join(''):'<p class="wb-empty-log">还没有操作记录。采集、识别和转换后会显示在这里。</p>'}</section>`;
 }
 export function renderPromptPanel(wf={}) {
   const prompt=wf.prompts||{};
@@ -58,7 +76,13 @@ export function installWorkbench({api,refresh,getState,getWorkflow,toast,copy,pu
     const data=Object.fromEntries(new FormData(form));
     perform(form.querySelector('button[type=submit]'),async()=>{
       const kind=form.dataset.wfForm;
-      if(kind==='capture'){await api('/api/capture-jobs',{url:data.url});await refresh();toast('采集任务已建立。已配对浏览器会打开商品页，请按提示处理登录和规格。');}
+      if(kind==='capture'){
+        const result=await api('/api/capture-jobs',{url:data.url});
+        if(form.querySelector('input[name="url"]')===document.activeElement)document.activeElement.blur();
+        await refresh();
+        const connected=getWorkflow().extension?.connected;
+        toast(connected?'采集任务已建立，等待插件领取（通常约30秒）；进度和手动打开入口见下方。':'采集任务已排队，但暂未检测到已配对插件。请检查插件与配对码，或使用下方“手动打开商品页”。',connected?'success':'error');
+      }
       if(kind==='prompts'){await api('/api/prompts',data);await refresh();toast('提示词已保存新版本；新任务立即生效。','success');}
       if(kind==='media'){await api('/api/media-config',data);form.reset();await refresh();toast('媒体设置已保存到本次服务内存。','success');}
       if(kind==='stock-reconcile'){await api(`/api/products/${form.dataset.id}/stock-reconcile`,{operation_id:form.dataset.operation,outcome:data.outcome,evidence:data.evidence,confirm:'VERIFIED'});document.querySelector('#wb-dialog').close();await refresh();toast('核对已记录，没有自动重传库存。','success');}
@@ -106,9 +130,26 @@ export function installWorkbench({api,refresh,getState,getWorkflow,toast,copy,pu
       }
     });
   });
-  setInterval(()=>{
-    if(handling||document.hidden||document.querySelector('dialog[open]')||document.activeElement?.matches('input,textarea,select')||document.querySelector('details[open]'))return;
+  let polling=false;
+  setInterval(async()=>{
+    if(polling||handling||document.hidden)return;
     const wf=getWorkflow();
-    if(wf.captures?.some(j=>['queued','opening','waiting_user'].includes(j.status))||wf.tasks?.some(t=>t.status==='running'))refresh().catch(()=>{});
+    if(!wf.captures?.some(j=>['queued','opening','waiting_user'].includes(j.status))&&!wf.tasks?.some(t=>t.status==='running'))return;
+    polling=true;
+    try{
+      const editing=document.querySelector('dialog[open]')||document.activeElement?.matches('input,textarea,select')||document.querySelector('details[open]');
+      if(!editing)await refresh();
+      else{
+        // Keep job status alive without discarding text the operator is editing.
+        const response=await fetch('/api/workflow',{cache:'no-store'});
+        if(!response.ok)return;
+        const latest=await response.json();
+        Object.assign(getWorkflow(),latest);
+        const status=document.querySelector('#wb-capture-status');
+        if(status)status.outerHTML=renderCaptureStatus(latest);
+        const activity=document.querySelector('.wb-activity');
+        if(activity&&!activity.querySelector('details[open]'))activity.outerHTML=renderActivity(latest);
+      }
+    }catch{}finally{polling=false;}
   },5000);
 }
