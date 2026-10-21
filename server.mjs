@@ -297,6 +297,19 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
           p.revision++; p.updatedAt = now(); p.errors = []; return { product: p };
         })); return;
       }
+      match = route.match(/^\/api\/products\/([^/]+)\/workspace-visibility$/);
+      if (match && req.method === 'POST') {
+        const data = await readJson(req);
+        if (!data || typeof data.hidden !== 'boolean' || Object.keys(data).some(key => key !== 'hidden')) throw new InputError('只接受 hidden=true/false；不会删除 Ozon 线上商品。');
+        json(res, await store.transact(state => {
+          const product = find(state.products, match[1]);
+          // Presentation-only operation: never alter draft, publishing status, offer id
+          // or revision. Imported/unknown publication records stay recoverable.
+          product.archivedFromWorkbench = data.hidden;
+          return { product_id: product.id, hidden: data.hidden, note: data.hidden ? '已移出工作区；本机商品记录与 Ozon 历史关联保留，可恢复。' : '已恢复到商品工作区。' };
+        }));
+        return;
+      }
       if (match && req.method === 'DELETE') {
         await readJson(req);
         json(res, await store.transact(state => {
