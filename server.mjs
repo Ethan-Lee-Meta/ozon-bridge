@@ -57,6 +57,12 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
 
   function addSource(state, source, sample = false) {
     const existing = state.products.find(p => p.source.url === source.url && p.sample === sample);
+    // A later ordinary recapture must not erase the user's confirmed choices
+    // while the option inventory is unchanged. Changed options require re-selection.
+    if (existing?.source?.selected_variant?.length && !source.selected_variant?.length
+      && JSON.stringify(existing.source.variant_groups || []) === JSON.stringify(source.variant_groups || [])) {
+      source = { ...source, selected_variant: structuredClone(existing.source.selected_variant) };
+    }
     const hash = effectiveSourceHash(source, existing?.supplemental, existing?.listingContext);
     if (existing) {
       if (existing.sourceHash === hash) return { product: existing, duplicate: true };
