@@ -10,6 +10,7 @@ import { blankDraft } from '../lib/formats.mjs';
 import { pendingContentReview, textPolicyFindings } from '../lib/content-policy.mjs';
 import { publicationSummary } from '../lib/publication.mjs';
 import { isResolvedHostingMissingField } from '../lib/workflow.mjs';
+import { renderProductContent } from '../lib/product-bundle.mjs';
 import { validateMediaConfig, publicMediaConfig, uploadMedia } from '../lib/media-host.mjs';
 
 const png=Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c489','hex');
@@ -76,6 +77,36 @@ test('capture claim failures remain visible and can be retried without accepting
   assert.equal(done.status,200,JSON.stringify(done.data));
   await f.app.workflow.waitForIdle();
   assert.equal(f.app.store.state.captureJobs[0].status,'completed');
+});
+
+
+test('chosen PDD variant persists to source bundle, invalidates old draft and rejects nonexistent selections',async t=>{
+  const f=await fixture(t);
+  const groups=[{name:'颜色',values:[{label:'灰色'},{label:'黑色'}]},{name:'尺寸',values:[{label:'40×40 cm'},{label:'45×45 cm'}]}];
+  const created=await f.request('/api/capture',{...source,variant_groups:groups});
+  assert.equal(created.status,200,JSON.stringify(created.data));
+  const product=created.data.product;
+  const draft={...blankDraft(product.id),name:'Подушка',description:'Описание'};
+  const edited=await fetch(f.base+`/api/products/${product.id}`,{method:'PATCH',headers:{'Content-Type':'application/json','X-App-Token':f.session.csrfToken},body:JSON.stringify({draft})});
+  assert.equal(edited.status,200);
+  const selected=[{name:'颜色',value:'灰色'},{name:'尺寸',value:'40×40 cm'}];
+  const bad=await fetch(f.base+`/api/products/${product.id}`,{method:'PATCH',headers:{'Content-Type':'application/json','X-App-Token':f.session.csrfToken},body:JSON.stringify({source:{...created.data.product.source,selected_variant:[{name:'颜色',value:'红色'},{name:'尺寸',value:'40×40 cm'}]}})});
+  assert.equal(bad.status,400);
+  assert.equal(f.app.store.state.products[0].draft.name,'Подушка');
+  const response=await fetch(f.base+`/api/products/${product.id}`,{method:'PATCH',headers:{'Content-Type':'application/json','X-App-Token':f.session.csrfToken},body:JSON.stringify({source:{...created.data.product.source,selected_variant:selected}})});
+  assert.equal(response.status,200,await response.text());
+  const after=f.app.store.state.products[0];
+  assert.equal(after.id,product.id);
+  assert.equal(after.productNo,product.productNo);
+  assert.deepEqual(after.source.selected_variant,selected);
+  assert.equal(after.draft,null);
+  assert.notEqual(after.sourceHash,product.sourceHash);
+  assert.match(renderProductContent(after,{records:[]}),/颜色：灰色/);
+  assert.match(renderProductContent(after,{records:[]}),/尺寸：40×40 cm/);
+  const bundle=await f.request(`/api/products/${product.id}/source-package`,{});
+  assert.equal(bundle.status,200,JSON.stringify(bundle.data));
+  const sourceJson=JSON.parse(await readFile(path.join(path.dirname(bundle.data.path),'source.json'),'utf8'));
+  assert.deepEqual(sourceJson.products[0].selected_variant,selected);
 });
 
 test('prepare exposes partial OCR failure and preserves original evidence',async t=>{
