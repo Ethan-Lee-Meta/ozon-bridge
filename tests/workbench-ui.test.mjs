@@ -111,7 +111,7 @@ test('clickable SKU selector offers only collected choices with image thumbnails
 test('missing variants show recapture instructions without synthetic choice chips',()=>{
   const p={id:'sku-empty',source:{url:'https://mobile.yangkeduo.com/goods.html?goods_id=123',title:'坐垫'}};
   const view=renderVariantPicker(p);
-  assert.match(view,/打开选择规格弹层/);
+  assert.match(view,/打开规格选择弹层/);
   assert.match(view,/采集当前商品页/);
   assert.doesNotMatch(view,/data-wf-action="variant-choice"/);
 });
