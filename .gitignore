@@ -2,3 +2,8 @@ data/
 *.log
 node_modules/
 .DS_Store
+__MACOSX/
+output/
+outputs/
+.test-tmp/
+*.tmp
