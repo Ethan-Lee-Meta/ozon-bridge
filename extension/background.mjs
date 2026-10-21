@@ -7,22 +7,33 @@ async function request(route, body) {
   if (!pairToken) return null;
   const response = await fetch(ORIGIN + route, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${pairToken}` }, body: JSON.stringify(body), signal: AbortSignal.timeout(15000) });
   const value = await response.json();
-  if (!response.ok) throw new Error(value.error || '本机工作台未完成请求');
+  if (!response.ok) throw new Error(value.error?.message || value.error || `本机工作台返回 ${response.status}`);
   return value;
 }
 async function claim() {
-  if (claiming) return;
+  if (claiming) return { ok: true, status: 'busy' };
   claiming = true;
+  let job = null;
   try {
     const result = await request('/api/extension/claim', {});
-    if (!result?.job) return;
-    const job = result.job;
+    if (!result) return { ok: false, status: 'unpaired', error: '插件尚未保存配对码，请从商品桥设置页面复制并保存。' };
+    if (!result.job) return { ok: true, status: 'idle', message: '已连接本机工作台，当前没有等待领取的采集任务。' };
+    job = result.job;
     const tab = await chrome.tabs.create({ url: job.url, active: true });
     await chrome.storage.local.set({ [`capture-${tab.id}`]: { id: job.id, lease: job.lease, url: job.url } });
+    await chrome.storage.local.remove('lastCaptureError');
     // The complete event may have preceded storage; inspect once after saving.
     if ((await chrome.tabs.get(tab.id)).status === 'complete') await capture(tab.id);
-  } catch { /* Workbench may be stopped. Alarm retries only claiming, never publishing. */ }
-  finally { claiming = false; }
+    return { ok: true, status: 'opened', message: '已在新标签页打开采集任务。' };
+  } catch (error) {
+    const message = String(error?.message || error).slice(0, 220);
+    await chrome.storage.local.set({ lastCaptureError: message }).catch(() => {});
+    // After the server leased a task, do not silently leave it "opening" if tabs.create failed.
+    if (job) await request(`/api/extension/capture/${job.id}`, { lease: job.lease, message: `浏览器插件领取后无法打开或记录商品页：${message}。请手动打开商品页后用插件采集，或在工作台重新领取。` }).catch(() => {});
+    return { ok: false, status: 'error', error: message };
+  } finally {
+    claiming = false;
+  }
 }
 const inFlight = new Set();
 async function capture(tabId) {
@@ -56,6 +67,6 @@ chrome.runtime.onInstalled.addListener(()=>{chrome.alarms.create('product-bridge
 chrome.runtime.onStartup.addListener(()=>{chrome.alarms.create('product-bridge-poll',{periodInMinutes:0.5});claim();});
 chrome.storage.onChanged.addListener(changes=>{if(changes.pairToken)claim();});
 chrome.runtime.onMessage.addListener((message,_sender,respond)=>{
-  if(message?.type==='check-capture-jobs'){claim().then(()=>respond({ok:true}));return true;}
+  if(message?.type==='check-capture-jobs'){claim().then(respond, error=>respond({ok:false,status:'error',error:String(error?.message||error)}));return true;}
 });
 chrome.alarms.get('product-bridge-poll').then(alarm=>{if(!alarm)chrome.alarms.create('product-bridge-poll',{periodInMinutes:0.5});});
