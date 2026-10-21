@@ -105,8 +105,9 @@ test('chosen PDD variant persists to source bundle, invalidates old draft and re
   assert.match(renderProductContent(after,{records:[]}),/尺寸：40×40 cm/);
   const bundle=await f.request(`/api/products/${product.id}/source-package`,{});
   assert.equal(bundle.status,200,JSON.stringify(bundle.data));
-  const sourceJson=JSON.parse(await readFile(path.join(path.dirname(bundle.data.path),'source.json'),'utf8'));
-  assert.deepEqual(sourceJson.products[0].selected_variant,selected);
+  const sourceJson=await f.request(`/api/products/${product.id}/source-package.json`);
+  assert.equal(sourceJson.status,200);
+  assert.deepEqual(sourceJson.data.source.selected_variant,selected);
 });
 
 test('prepare exposes partial OCR failure and preserves original evidence',async t=>{
