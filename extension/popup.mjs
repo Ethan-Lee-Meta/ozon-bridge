@@ -21,6 +21,10 @@ function render(result) {
   $('specs').value = result.specs.join('\n');
   $('source-link').textContent = result.url;
   $('source-link').href = result.url;
+  const groups=result.variant_groups||[];
+  $('variant-summary').textContent=groups.length
+    ? `已读取 ${groups.length} 组可选规格：${groups.map(g=>g.name+'（'+g.values.length+'项）').join('、')}。发送到工作台后，可像在拼多多一样点击选款。`
+    : '尚未读取可选规格。请先在拼多多商品页打开选择规格弹层，再重新点击采集；不要凭标题手填颜色或款式。';
   $('images').replaceChildren();
   for (const [index, url] of result.images.entries()) {
     const label = document.createElement('label');

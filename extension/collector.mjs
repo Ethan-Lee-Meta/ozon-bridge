@@ -110,11 +110,52 @@ export function collectProductPage() {
   const offer = [product?.offers || []].flat()[0];
   const buttonPrice = [...document.querySelectorAll('button, [role="button"]')].slice(0, 150).filter(visible).map(button => text(button.innerText, 100)).find(value => /^[¥￥]\s*\d/.test(value));
   const price = text(offer?.price !== undefined ? `${offer.priceCurrency || ''} ${offer.price}` : pick(['[class*="goods-price"]', '[class*="goodsPrice"]', '[class*="price-current"]', '[class*="priceCurrent"]']) || buttonPrice || '', 100);
-  const warnings = ['仅采集已加载的页面内容。建议先手动展开参数并滚动商品详情，再重新采集。', 'SKU、库存、重量、尺寸和材质需人工核实，不会自动推断。'];
+  // Collect *visible* purchasable option labels from the page's SKU chooser,
+  // never from arbitrary page text, reviews or guessed combinations. PDD changes
+  // classes often; unsupported dialogs will safely return no options.
+  const variant_groups = [];
+  const variantTitle = /^(?:颜色|颜色分类|色号|尺寸|尺码|规格|规格型号|款式|型号|套餐|套餐类型|版本|容量|数量|包装|组合|大小)$/;
+  const roots = [...document.querySelectorAll('[role="dialog"], [aria-modal="true"], [class*="sku-modal"], [class*="skuModal"], [class*="sku-panel"], [class*="skuPanel"], [class*="sku-selector"], [class*="skuSelector"]')].slice(0, 30).filter(visible);
+  for (const root of roots) {
+    const headings = [...root.querySelectorAll('span,div,h2,h3,h4,dt,strong')].slice(0, 300);
+    for (const heading of headings) {
+      if (variant_groups.length >= 8) break;
+      if (heading.childElementCount > 1 || !visible(heading)) continue;
+      const name = text(heading.innerText, 40).replace(/[:：]$/, '').trim();
+      if (!variantTitle.test(name) || variant_groups.some(group => group.name === name)) continue;
+      for (let wrapper = heading.parentElement, depth = 0; wrapper && depth < 3; wrapper = wrapper.parentElement, depth++) {
+        if (!root.contains(wrapper)) break;
+        const controls = [...wrapper.querySelectorAll('button, [role="radio"], [role="option"], [data-sku-id], li')].slice(0, 100);
+        // PDD may have a single 'Confirm' button plus plain div/span option
+        // chips, so always examine leaf chips instead of requiring zero buttons.
+        for (const row of [...(wrapper.children || [])].slice(0, 12)) {
+          if (row === heading || row.contains?.(heading) || !row.querySelectorAll) continue;
+          controls.push(...[...row.querySelectorAll('span,div')].filter(node => !node.childElementCount).slice(0, 50));
+        }
+        const values=[], labels=new Set();
+        for (const option of controls) {
+          if (!visible(option) || option === heading || option.contains(heading)) continue;
+          const label = text(option.innerText || option.getAttribute?.('aria-label') || '', 100);
+          if (!label || label === name || label.length > 45 || /^(?:确定|购买|立即购买|加入购物车|已选|请选择|数量|¥|￥)/.test(label) || /[¥￥]\s*\d/.test(label) || labels.has(label)) continue;
+          labels.add(label);
+          const imageNode = option.querySelector?.('img');
+          const image = imageUrl(imageNode?.currentSrc || imageNode?.getAttribute?.('src') || '');
+          values.push({ label, ...(image ? {image} : {}) });
+          if (values.length > 36) break;
+        }
+        if (values.length >= 2 && values.length <= 36) {
+          variant_groups.push({ name, values });
+          break;
+        }
+      }
+    }
+  }
+  const warnings = ['仅采集已加载的页面内容。建议先手动展开参数并滚动商品详情，再重新采集。', '页面标价不等于最终 SKU 成交价；软件不得凭空推断采购价、库存和包装规格。'];
+  if (!variant_groups.length) warnings.push('尚未读取到拼多多真实规格选项。请先在商品页打开“选择规格/立即购买”的规格弹层，再用插件重新采集；不生成虚构的颜色、尺寸或套餐。');
   if (lazyImages) warnings.push('包含页面声明的懒加载图片地址，请在预览中检查能否打开。');
   if (!candidates.length) warnings.push('没有获取到商品图片；页面可能尚未加载或需要登录。');
   if (!title) warnings.push('没有获取到标题，请手动填写。');
   const gateText = text(document.body?.innerText || '', 5000);
   if (/请完成验证|安全验证|滑块验证|请先登录|登录后查看/.test(gateText)) warnings.push('页面可能要求登录或验证，请手动完成后重新采集。');
-  return { url: sourceUrl.href, title, description, images: candidates.slice(0, 40), specs: specs.slice(0, 80), price, capturedAt: new Date().toISOString(), warnings };
+  return { url: sourceUrl.href, title, description, images: candidates.slice(0, 40), specs: specs.slice(0, 80), ...(variant_groups.length ? {variant_groups} : {}), price, capturedAt: new Date().toISOString(), warnings };
 }

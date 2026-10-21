@@ -56,11 +56,11 @@ function element({ text = '', width = 500, height = 500, naturalWidth = 500, nat
   return { innerText: text, naturalWidth, naturalHeight, currentSrc: src, alt, className, parentElement, childElementCount: 0, _visible: visible, getBoundingClientRect: () => ({ width, height }), getAttribute: name => ({ src, 'data-src': dataSrc })[name] || null };
 }
 
-function withPage({ url = source().url, title = '测试商品 - 拼多多', images = [], body = '', jsonLd = [], metadata = {}, titleElements = [], labels = [], buttons = [] }, run) {
+function withPage({ url = source().url, title = '测试商品 - 拼多多', images = [], body = '', jsonLd = [], metadata = {}, titleElements = [], labels = [], buttons = [], skuRoots = [] }, run) {
   const previous = Object.fromEntries(['location', 'document', 'getComputedStyle'].map(name => [name, globalThis[name]]));
   globalThis.location = { href: url };
   globalThis.getComputedStyle = element => ({ display: element._visible ? 'block' : 'none', visibility: 'visible', opacity: '1' });
-  globalThis.document = { title, body: { innerText: body }, querySelector: selector => { const name = selector.match(/meta\[property="([^"]+)"/)?.[1]; return metadata[name] ? { content: metadata[name] } : null; }, querySelectorAll: selector => selector === 'img' ? images : selector === 'script[type="application/ld+json"]' ? jsonLd.map(textContent => ({ textContent })) : selector === '.enable-select' ? titleElements : selector === 'span, div, dt, th' ? labels : selector === 'button, [role="button"]' ? buttons : [] };
+  globalThis.document = { title, body: { innerText: body }, querySelector: selector => { const name = selector.match(/meta\[property="([^"]+)"/)?.[1]; return metadata[name] ? { content: metadata[name] } : null; }, querySelectorAll: selector => selector === 'img' ? images : selector === 'script[type="application/ld+json"]' ? jsonLd.map(textContent => ({ textContent })) : selector === '.enable-select' ? titleElements : selector === 'span, div, dt, th' ? labels : selector === 'button, [role="button"]' ? buttons : selector.startsWith('[role="dialog"]') ? skuRoots : [] };
   try { return run(); } finally { for (const [name, value] of Object.entries(previous)) { if (value === undefined) delete globalThis[name]; else globalThis[name] = value; } }
 }
 
@@ -111,4 +111,41 @@ test('DOM collector excludes video covers and deduplicates same still across pdd
   const images = [element({ src: original }), element({ src: duplicate }), element({ src: 'https://video-snapshot.pddpic.com/clip.mp4.crop.highlights.f20.webp' }), element({ src: 'https://img.pddpic.com/product/cover.jpg', className: 'live-video-cover' }), element({ src: other })];
   const captured = withPage({ images }, collectProductPage);
   assert.deepEqual(captured.images, [original, other]);
+});
+
+
+test('captured SKU choices are explicit and change source identity, old records keep the old hash',()=>{
+  const groups=[
+    {name:'颜色',values:[{label:'灰色',image:'https://img.pddpic.com/gray.jpg'},{label:'黑色'}]},
+    {name:'尺寸',values:[{label:'40×40 cm'},{label:'45×45 cm'}]},
+  ];
+  const input={...source(),variant_groups:groups};
+  const normalized=normalizeSource(input);
+  assert.deepEqual(normalized.variant_groups,groups);
+  assert.equal(Object.hasOwn(normalized,'selected_variant'),false);
+  const selected=normalizeSource({...input,selected_variant:[{name:'颜色',value:'灰色'},{name:'尺寸',value:'40×40 cm'}]});
+  assert.deepEqual(selected.selected_variant,[{name:'颜色',value:'灰色'},{name:'尺寸',value:'40×40 cm'}]);
+  assert.notEqual(sourceHash(input),sourceHash(selected));
+  assert.equal(sourceHash(source()),sourceHash({...source(),variant_groups:[],selected_variant:[]}));
+  assert.throws(()=>normalizeSource({...input,selected_variant:[{name:'颜色',value:'红色'},{name:'尺寸',value:'40×40 cm'}]}),/不属于/);
+  assert.throws(()=>normalizeSource({...input,selected_variant:[{name:'颜色',value:'灰色'}]}),/所有规格/);
+  assert.throws(()=>normalizeSource({...input,variant_groups:[{name:'颜色',values:[{label:'灰色'},{label:'灰色'}]}]}),/重复/);
+  assert.throws(()=>normalizeSource({...input,selected_variant:[{name:'颜色',value:'灰色'},{name:'颜色',value:'黑色'}]}),/不属于/);
+});
+
+test('DOM collector extracts SKU chips only inside a visible SKU selector, not ordinary description text',()=>{
+  const parent={parentElement:null,querySelectorAll:()=>[]};
+  const heading=element({text:'颜色'});heading.parentElement=parent;
+  const gray=element({text:'灰色'}), black=element({text:'黑色'});
+  gray.contains=()=>false;black.contains=()=>false;
+  parent.querySelectorAll=()=>[gray,black];
+  const modal=element();
+  parent.parentElement=modal;
+  modal.contains=node=>node===parent;
+  modal.querySelectorAll=()=>[heading];
+  const real=withPage({skuRoots:[modal]},collectProductPage);
+  assert.deepEqual(real.variant_groups,[{name:'颜色',values:[{label:'灰色'},{label:'黑色'}]}]);
+  const absent=withPage({body:'颜色：灰色／黑色\n尺寸：40×40',skuRoots:[]},collectProductPage);
+  assert.equal(Object.hasOwn(absent,'variant_groups'),false);
+  assert.ok(absent.warnings.some(w=>w.includes('规格选项')));
 });

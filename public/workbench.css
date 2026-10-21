@@ -31,3 +31,20 @@ main{margin-left:220px}.topbar{background:#f4f3ed;border-bottom:1px solid #e3e5d
 .wb-issue-description{font-weight:600}
 .wb-issue-guidance{color:#616d62}
 .wb-issue .row-link{font-size:12px;margin-top:4px}
+
+/* Product variant selector: native click-to-choose chips with original images. */
+.wb-product-variant{font-size:11px;line-height:1.6;color:#3c6248;margin:9px 0 3px;font-weight:600}
+.wb-sku-picker,.wb-sku-missing{display:grid;gap:16px}
+.wb-sku-desc,.wb-sku-footnote,.wb-sku-missing p{font-size:12px;line-height:1.8;color:#657665;margin:0}
+.wb-sku-group{margin:0;padding:14px;border:1px solid #dce4d6;border-radius:9px;min-width:0}
+.wb-sku-group legend{font-size:14px;font-weight:700;color:#345b40;padding:0 5px}
+.wb-sku-group legend span{font-size:12px;font-weight:400;color:#9b7755;margin-left:8px}
+.wb-sku-options{display:grid;grid-template-columns:repeat(auto-fill,minmax(102px,1fr));gap:9px;margin-top:7px}
+.wb-sku-option{display:flex;align-items:center;justify-content:flex-start;gap:8px;min-height:52px;padding:8px 10px;background:#fafbf8;color:#35543c;border:1px solid #dbe4d5;border-radius:8px;cursor:pointer;text-align:left;font-size:12px;overflow-wrap:anywhere}
+.wb-sku-option:hover{border-color:#648e5d;background:#f2f7f0}
+.wb-sku-option.selected{border:2px solid #31754c;background:#eaf4e7;padding:7px 9px}
+.wb-sku-option:focus-visible{outline:2px solid #31754c;outline-offset:2px}
+.wb-sku-option img{width:44px;height:44px;border-radius:5px;object-fit:cover;flex-shrink:0}
+.wb-sku-missing{background:#fafbf8;border:1px solid #e0e5dd;border-radius:9px;padding:18px}
+.wb-sku-picker>.button,.wb-sku-missing>.button{justify-self:start}
+@media(max-width:520px){.wb-sku-options{grid-template-columns:repeat(2,minmax(0,1fr))}.wb-sku-option{min-height:58px}}
