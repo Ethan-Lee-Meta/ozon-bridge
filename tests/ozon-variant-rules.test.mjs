@@ -55,7 +55,7 @@ test('group validator refuses category names with is_aspect=false or missing dic
  const make=(id,attribute)=>({id,variantParentId:'source',source:{ozon_variant:{axis:'color',axis_label:'颜色',value:'Черный',family_key:'PDD-F',attribute_id:25}},draft:{description_category_id:123,type_id:456,attributes:[{id:9048,values:[{value:'Туристическая фляга F1'}]},{id:25,values:[attribute]}]}});
  const a=make('a',{value:'Черный'}),b=make('b',{value:'Белый'});
  const attrs=[{id:9048,name:'Объединить на одной карточке',is_aspect:false},{id:25,name:'Цвет',is_aspect:true,dictionary_id:1234}];
- assert.ok(validateOzonVariantGroup(a,[a,b],['a','b'],attrs).some(e=>e.includes('字典值 ID')));
+ assert.ok(validateOzonVariantGroup(a,[a,b],['a','b'],attrs).some(e=>e.includes('字典选项')));
  assert.ok(validateOzonVariantGroup(a,[a,b],['a','b'],attrs.map(x=>({...x,is_aspect:false}))).some(e=>e.includes('is_aspect')));
 });
 
