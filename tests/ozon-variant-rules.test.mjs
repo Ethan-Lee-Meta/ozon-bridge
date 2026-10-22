@@ -108,3 +108,25 @@ test('real HTTP recommendation endpoint queries only the selected Ozon category 
  assert.deepEqual(calls[0],{route:'/v1/description-category/attribute',body:{description_category_id:123,type_id:456,language:'RU'}});
  assert.ok(app.store.state.categories['123:456'].fetchedAt);
 });
+
+test('numeric Ozon unit fields accept genuine equivalent values but not ambiguous numbers',()=>{
+ assert.equal(variationValuesEquivalent('500 ml','500','volume','Объем, мл'),true);
+ assert.equal(variationValuesEquivalent('0.5 L','500 мл','volume','Объем, мл'),true);
+ assert.equal(variationValuesEquivalent('500 ml','750','volume','Объем, мл'),false);
+ assert.equal(variationValuesEquivalent('500 ml','500','volume','Объем'),false);
+ assert.equal(variationValuesEquivalent('1 kg','1000','weight','Вес, г'),true);
+ assert.equal(variationValuesEquivalent('20 mm','2 cm','diameter','Диаметр, мм'),true);
+ assert.equal(variationValuesEquivalent('Черный','черный','color','Цвет'),true);
+ assert.equal(variationValuesEquivalent('Черный','Белый','color','Цвет'),false);
+});
+
+test('dictionary variants are accepted only after current Ozon dictionary maps ID to expected option value',()=>{
+ const a={id:'a',source:{ozon_variant:{axis:'color',axis_label:'颜色',attribute_id:25,value:'Черный'}},draft:{description_category_id:12,type_id:34,attributes:[
+ {id:9048,values:[{value:'Модель Фляга 01'}]}, {id:25,values:[{dictionary_value_id:101}]}]}};
+ const b={id:'b',source:{ozon_variant:{axis:'color',axis_label:'颜色',attribute_id:25,value:'Белый'}},draft:{...a.draft,attributes:[
+ {id:9048,values:[{value:'Модель Фляга 01'}]}, {id:25,values:[{dictionary_value_id:102}]}]}};
+ const attrs=[{id:9048,name:'Объединить в одной карточке'}, {id:25,name:'Цвет',is_aspect:true,dictionary_id:112}];
+ assert.ok(validateOzonVariantGroup(a,[a,b],['a','b'],attrs).some(x=>x.includes('字典选项')));
+ assert.deepEqual(validateOzonVariantGroup(a,[a,b],['a','b'],attrs,{25:[{id:101,value:'Черный'},{id:102,value:'Белый'}]}),[]);
+ assert.ok(validateOzonVariantGroup(a,[a,b],['a','b'],attrs,{25:[{id:101,value:'Белый'},{id:102,value:'Черный'}]}).some(x=>x.includes('不对应')));
+});
