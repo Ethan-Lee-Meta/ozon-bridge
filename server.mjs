@@ -154,6 +154,7 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
     const local = products.map(product => ({ id: product.id, ...ozon.validateDraft(product.draft, { sample: product.sample, allowEstimates: store.state.settings.allowEstimates }) }));
     const metadata = new Map();
     const brandDictionaries = new Map();
+    const variantDictionaries = new Map();
     const policyMetadata = {};
     const results = [];
     for (const [index, product] of products.entries()) {
@@ -182,7 +183,30 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
       } else checked.errors.push('尚未连接 Ozon，无法校验实时类目必填属性。可先完成本地内容转换。');
       if(product.source?.ozon_variant){
         const siblings=store.state.products.filter(p=>p.variantParentId===product.variantParentId);
-        checked.errors.push(...validateOzonVariantGroup(product,siblings,ids,liveAttributes));
+        const mappings=product.source.ozon_variant;
+        const match=Array.isArray(liveAttributes)?liveAttributes.find(a=>a.is_aspect===true&&Number(a.id)===Number(mappings.attribute_id)):null;
+        const dictionarySet={};
+        if(match?.dictionary_id>0){
+          const key=`${product.draft?.description_category_id}:${product.draft?.type_id}:${match.id}`;
+          if(!variantDictionaries.has(key)){
+            try{
+              const values=[],requiredIds=new Set(siblings.flatMap(p=>(p.draft?.attributes||[]).filter(a=>Number(a.id)===Number(match.id)).flatMap(a=>a.values||[]).map(v=>Number(v.dictionary_value_id)).filter(n=>Number.isSafeInteger(n)&&n>0)));
+              let last=0;
+              for(let page=0;page<10;page++){
+                const response=await ozon.getAttributeValues(credentials(),{...product.draft,attribute_id:Number(match.id),last_value_id:last,limit:2000},ozonOptions);
+                values.push(...response.result);
+                for(const item of response.result)requiredIds.delete(Number(item.id));
+                if(!requiredIds.size||!response.has_next)break;
+                const next=Number(response.result.at(-1)?.id);
+                if(!Number.isSafeInteger(next)||next<=last)throw new InputError('Ozon 变体字典分页未完成。');
+                last=next;
+              }
+              variantDictionaries.set(key,values);
+            }catch(error){checked.errors.push(`无法核实 Ozon 规格字典：${error.message}`);}
+          }
+          if(variantDictionaries.has(key))dictionarySet[match.id]=variantDictionaries.get(key);
+        }
+        checked.errors.push(...validateOzonVariantGroup(product,siblings,ids,liveAttributes,dictionarySet));
       }
       const content = validateContentReview(product.contentReview, product, { attributes: liveAttributes });
       checked.errors.push(...content.errors);
