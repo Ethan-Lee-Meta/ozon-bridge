@@ -1,4 +1,5 @@
 import { renderWorkbench, renderPromptPanel, renderMediaSettings, installWorkbench, productLabel } from './workbench.js';
+import { downloadLocalFile, saveBrowserBlob } from './browser-download.js';
 let workflowState = {};
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -177,11 +178,8 @@ async function loadFullPrompt() {
 async function downloadSourcePackage(id, button) {
   await busy(button,async()=>{
     const result = await api(`/api/products/${encodeURIComponent(id)}/source-package`,{});
-    const anchor = document.createElement('a');
-    anchor.href = `/api/products/${encodeURIComponent(id)}/source-package`;
-    anchor.download = `${id}.source-package.zip`;
-    anchor.click();
-    toast(result.message || '资料包已准备并开始下载。请检查包内清单中的图片缺失记录。','success');
+    await downloadLocalFile(result.download_url || `/api/products/${encodeURIComponent(id)}/source-package`,{filename:`${id}.source-package.zip`});
+    toast('资料包已交给浏览器下载；请检查保存提示和 ZIP 内缺失清单。','success');
   },'准备资料包…');
 }
 
@@ -197,7 +195,7 @@ async function openMaterials(id) {
   };
   const convertedImages = (record.images || []).filter(image => ['converted', 'converted_reference'].includes(image.origin));
   const sourceImages = (record.images || []).filter(image => !['converted', 'converted_reference'].includes(image.origin));
-  const renderImages = images => images.map(image=>`<figure>${imageUrl(image)?`<a href="${esc(imageUrl(image))}" target="_blank" rel="noopener noreferrer"><img src="${esc(imageUrl(image))}" alt="${esc(image.filename || '商品参考图片')}" loading="lazy" referrerpolicy="no-referrer"></a>`:'<div class="notice warning">图片未备份或无法预览</div>'}<figcaption>${esc(image.filename || '')}<br>${esc({source:'来源图',supplemental:'补充图',converted:'转换图',converted_reference:'转换图'}[image.origin] || image.origin || '')} · ${esc(image.status || '状态未记录')}<br><code>${esc(image.sha256 || '无文件摘要')}</code>${image.local_url?`<br><a href="${esc(image.local_url)}?download=1" download>下载这张图片 ↓</a>`:''}</figcaption></figure>`).join('') || '<p class="section-description">暂未记录图片。</p>';
+  const renderImages = images => images.map(image=>`<figure>${imageUrl(image)?`<a href="${esc(imageUrl(image))}" target="_blank" rel="noopener noreferrer"><img src="${esc(imageUrl(image))}" alt="${esc(image.filename || '商品参考图片')}" loading="lazy" referrerpolicy="no-referrer"></a>`:'<div class="notice warning">图片未备份或无法预览</div>'}<figcaption>${esc(image.filename || '')}<br>${esc({source:'来源图',supplemental:'补充图',converted:'转换图',converted_reference:'转换图'}[image.origin] || image.origin || '')} · ${esc(image.status || '状态未记录')}<br><code>${esc(image.sha256 || '无文件摘要')}</code>${image.local_url?`<br><a href="${esc(image.local_url)}?download=1" download="${esc(image.filename||'product-image')}">下载这张图片 ↓</a>`:''}</figcaption></figure>`).join('') || '<p class="section-description">暂未记录图片。</p>';
   const draft = record.conversion?.draft || record.conversion;
   const convertedPreview = draft ? `<section class="editor-section" id="converted-preview"><h3>俄语转换结果 · ${convertedImages.length} 张成品图</h3><div class="notice warning">${record.content_review?.publish_ready ? '内容审核已记录，仍须通过软件上架检查。' : '已导入本机，尚不可直接上架。请处理商品卡片中的待补事项。'}</div><h4>${esc(draft.name)}</h4><p class="materials-text">${esc(draft.description)}</p><div class="materials-images">${renderImages(convertedImages)}</div></section>` : '';
   const textRecords = record.image_text?.records || [];
@@ -250,9 +248,7 @@ async function copy(value, message = '已复制') {
 }
 
 function downloadJson(value, filename) {
-  const url = URL.createObjectURL(new Blob([json(value)], {type:'application/json;charset=utf-8'}));
-  const anchor = document.createElement('a'); anchor.href = url; anchor.download = filename; anchor.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return saveBrowserBlob(new Blob([json(value)], {type:'application/json;charset=utf-8'}), filename);
 }
 
 function badge(product) { return `<span class="badge ${esc(product.status || 'unknown')}">${esc(sellerUiVerified(product)?'后台发布已核验':statusLabels[product.status] || product.status || '状态待确认')}</span>`; }
@@ -362,7 +358,7 @@ function renderHelp() {
   <article class="help-card"><span class="step-no">02</span><h3>查看图文与 OCR，下载 ZIP</h3><p>点击“下载并整理资料”保存原图并运行本机 OCR；“查看全部资料”集中显示原文、图片、识别文字和校正记录。</p><p>ZIP 包含实际文件，支持批量下载。缺失清单和识别失败会明确显示；OCR 原文仍需要对照图片校正。</p></article>
   <article class="help-card"><span class="step-no">03</span><h3>交给 Codex，导回完整图文</h3><p>复制本批任务到 Codex，完成后点击“读取 Codex 结果”；也可用“自动转换并导回”调用本机 Codex CLI。文件导入请选择 ozon-conversion-bundle 完整结果包。</p><p>提示词在“Codex 内容转换”页查看和修改，固定清理规则始终生效。自动任务的图像创作、界面检查取决于当前 Codex 可用工具；缺工具时须报告未执行。</p></article>
   <article class="help-card"><span class="step-no">04</span><h3>检查并上架，核验结果</h3><p>先核对俄语文字、每张成品图、真实类目、售价、包装和审核依据。图片需要公开 HTTPS 地址，可在设置页配置自己的存储，再点击“托管转换图片”。</p><p>点击“检查并上架”，缺口解决后确认提交。查询导入回执，再设置实际仓库库存并核验可售状态。任务受理不等于上架，未知结果不自动重传。</p></article></div>
-  <section class="panel"><div class="panel-heading"><h2>常见问题</h2></div><div class="panel-content"><div class="faq-item"><h3>下载和上传也会消耗 Codex token 吗？</h3><p>软件直接下载、打包、本机 OCR 和发送 Ozon 请求不调用模型。Codex 决策、阅读工具结果、看图、翻译和生成图片会使用用量；不会按软件下载多少 MB 直接计模型 token。</p></div><div class="faq-item"><h3>自动模式能检查软件吗？</h3><p>每次任务明确要求通过软件查看资料与输出，并记录问题、修正和复测。当前 Codex 没有浏览器工具时必须写明未执行界面检查；可以复制同一任务到有浏览器能力的桌面会话继续。</p></div><div class="faq-item"><h3>哪些内容必须去掉？</h3><p>发布文字和图片均清理商品自身品牌、商家店名、平台、客服联系方式、发货到货时效、运费及退货售后宣传。配件可保留有依据的兼容品牌/型号，不能把有品牌实物修图后称为无品牌。</p></div><div class="faq-item"><h3>第一次连接什么？</h3><p>采集需浏览器插件配对；自动转换需 Codex 登录与可用额度；Ozon 提交需在设置页填写 Seller API 凭据。密钥不发到 Codex 聊天。服务重启后需重新填写内存密钥。</p></div></div></section>`;
+  <section class="panel"><div class="panel-heading"><h2>常见问题</h2></div><div class="panel-content"><div class="faq-item"><h3>下载和上传也会消耗 Codex token 吗？</h3><p>软件直接下载、打包、本机 OCR 和发送 Ozon 请求不调用模型。Codex 决策、阅读工具结果、看图、翻译和生成图片会使用用量；不会按软件下载多少 MB 直接计模型 token。下载 ZIP、JSON、原图和模板使用浏览器本身的保存流程，不会启动迅雷；如果下载管理器扩展仍接管所有浏览器下载，请在浏览器扩展设置中关闭接管。</p></div><div class="faq-item"><h3>自动模式能检查软件吗？</h3><p>每次任务明确要求通过软件查看资料与输出，并记录问题、修正和复测。当前 Codex 没有浏览器工具时必须写明未执行界面检查；可以复制同一任务到有浏览器能力的桌面会话继续。</p></div><div class="faq-item"><h3>哪些内容必须去掉？</h3><p>发布文字和图片均清理商品自身品牌、商家店名、平台、客服联系方式、发货到货时效、运费及退货售后宣传。配件可保留有依据的兼容品牌/型号，不能把有品牌实物修图后称为无品牌。</p></div><div class="faq-item"><h3>第一次连接什么？</h3><p>采集需浏览器插件配对；自动转换需 Codex 登录与可用额度；Ozon 提交需在设置页填写 Seller API 凭据。密钥不发到 Codex 聊天。服务重启后需重新填写内存密钥。</p></div></div></section>`;
 }
 
 function openImport(kind, productId = null) {
@@ -498,6 +494,20 @@ function bindForms() {
 }
 
 document.addEventListener('click', async event => {
+  // All same-origin file links are downloaded through fetch + blob:, never
+  // by navigating to HTTP attachment URLs that external managers can capture.
+  const downloadLink=event.target.closest('a[download]');
+  if(downloadLink) {
+    const href=downloadLink.getAttribute('href');
+    if(href?.startsWith('/api/')) {
+      event.preventDefault();
+      try {
+        await downloadLocalFile(href,{filename:downloadLink.getAttribute('download')||undefined});
+        toast('已交给浏览器下载，请查看浏览器下载记录或保存位置提示。','success');
+      } catch(error){toast(error.message||'浏览器下载失败。','error');}
+      return;
+    }
+  }
   const close = event.target.closest('[data-close]');
   if (close) { document.getElementById(close.dataset.close)?.close(); if(close.dataset.close==='listing-context-dialog'){listingContextEditor=null;listingContextRequest++;} return; }
   const navigation = event.target.closest('[data-view]');
