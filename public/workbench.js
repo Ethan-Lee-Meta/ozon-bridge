@@ -82,9 +82,10 @@ export function renderMultiVariantPicker(product,{selected={},axis='volume',axis
   const candidates=recommendation?.candidates||[];
   const selectableAxes=live?[...new Set(candidates.map(candidate=>candidate.axis))]:Object.keys(ozonAxisLabels);
   const allowed=selectableAxes.includes(axis);
-  const aspect=candidates.find(a=>a.id===Number(attributeId))||candidates.find(a=>a.axis===axis);
+  const sameAxis=candidates.filter(a=>a.axis===axis);
+  const aspect=candidates.find(a=>a.id===Number(attributeId))||(sameAxis.length===1?sameAxis[0]:null);
   const liveMeta=live?`<p class="wb-sku-footnote">已查询 Ozon 真实类目 ${esc(recommendation.category_id)} / 类型 ${esc(recommendation.type_id)}。仅显示 is_aspect=true 的买家可选差异属性，仍需检查字典值及同卡型号。</p>${!allowed?'<p class="wb-sku-error">当前所选分规格维度不属于该 Ozon 类目的变体属性，请调整。</p>':''}${!candidates.length?'<p class="wb-sku-error">当前类目没有可证实的变体属性。只能分别创建商品，不能宣称可在同一卡片中切换。</p>':''}`: `<p class="wb-sku-footnote">当前是商品类型启发式推荐，尚未通过 Ozon 实时类目属性核验。Codex 将先确认类目，再映射实际平台属性。</p>`;
-  const attributeOptions=live&&candidates.length?`<label>实际 Ozon 属性（由当前类目返回）<select data-wf-aspect-id><option value="">请选择真实分规格属性</option>${candidates.map(item=>`<option value="${item.id}" ${item.id===Number(attributeId||aspect?.id)?'selected':''}>${esc(item.name)} · ID ${item.id}${item.dictionary_id?' · 字典':''}</option>`).join('')}</select></label>`:'';
+  const attributeOptions=live&&candidates.length?`<label>实际 Ozon 属性（由当前类目返回）<select data-wf-aspect-id><option value="">请选择真实分规格属性</option>${candidates.filter(item=>item.axis===axis).map(item=>`<option value="${item.id}" ${item.id===Number(attributeId||aspect?.id)?'selected':''}>${esc(item.name)} · ID ${item.id}${item.dictionary_id?' · 字典':''}</option>`).join('')}</select></label>`:'';
 
   const selectors=groups.map((group,index)=>`<fieldset class="wb-sku-group"><legend>${esc(group.name)} <span>可多选</span></legend><div class="wb-sku-options">${group.values.map(option=>{
     const checked=(selected[group.name]||[]).includes(option.label);
