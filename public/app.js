@@ -179,7 +179,7 @@ async function downloadSourcePackage(id, button) {
   await busy(button,async()=>{
     const result = await api(`/api/products/${encodeURIComponent(id)}/source-package`,{});
     await downloadLocalFile(result.download_url || `/api/products/${encodeURIComponent(id)}/source-package`,{filename:`${id}.source-package.zip`});
-    toast('已通过浏览器保存资料包。请检查浏览器的下载记录及 ZIP 内缺失清单。','success');
+    toast('资料包已交给浏览器下载；请检查保存提示和 ZIP 内缺失清单。','success');
   },'准备资料包…');
 }
 
@@ -503,7 +503,7 @@ document.addEventListener('click', async event => {
       event.preventDefault();
       try {
         await downloadLocalFile(href,{filename:downloadLink.getAttribute('download')||undefined});
-        toast('文件已交给浏览器保存，请查看浏览器下载记录。','success');
+        toast('已交给浏览器下载，请查看浏览器下载记录或保存位置提示。','success');
       } catch(error){toast(error.message||'浏览器下载失败。','error');}
       return;
     }
