@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {createApp} from '../server.mjs';
-import {classifyOzonAttribute,liveVariantAxes,matchLiveAxis,suggestVariantRules} from '../lib/ozon-variant-rules.mjs';
+import {classifyOzonAttribute,liveVariantAxes,matchLiveAxis,suggestVariantRules,variationValuesEquivalent} from '../lib/ozon-variant-rules.mjs';
 import {validateOzonVariantGroup} from '../lib/variant-plan.mjs';
 import {blankDraft} from '../lib/formats.mjs';
 
