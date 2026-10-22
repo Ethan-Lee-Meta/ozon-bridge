@@ -43,6 +43,7 @@ test('Ozon live is_aspect distinguishes true variant axes from ordinary attribut
  assert.equal(matchLiveAxis(metadata,'volume').id,30);
  assert.equal(matchLiveAxis(metadata,'color').dictionary_id,9999);
  assert.equal(matchLiveAxis(metadata,'weight'),null);
+ assert.equal(classifyOzonAttribute({id:65,name:'Объем встроенной памяти',is_aspect:true}).axis,'memory');
  const rec=suggestVariantRules({title:'酒壶 500ml',attributes:metadata,categoryId:123,typeId:456});
  assert.equal(rec.evidence,'live');
  assert.equal(rec.candidates[0].axis,'volume');
