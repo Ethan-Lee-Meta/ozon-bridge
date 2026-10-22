@@ -19,6 +19,7 @@ import { createZip } from './lib/zip.mjs';
 import { createWorkflow } from './lib/workflow.mjs';
 import { getPublication, updateStock } from './lib/publication.mjs';
 import { normalizeVariantPlan, validateOzonVariantGroup } from './lib/variant-plan.mjs';
+import { suggestVariantRules } from './lib/ozon-variant-rules.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const sha = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -312,6 +313,25 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
           state.products = state.products.filter(item => item.id !== p.id); return { deleted: true };
         })); return;
       }
+      match = route.match(/^\/api\/products\/([^/]+)\/ozon-variant-rules$/);
+      if(match && req.method==='POST'){
+        await readJson(req);
+        const product=find(store.state.products,match[1]);
+        const family=product.variantParentId?store.state.products.filter(p=>p.variantParentId===product.variantParentId):store.state.products.filter(p=>p.variantParentId===product.id);
+        const withCategory=[product,...family].find(p=>Number.isSafeInteger(p.draft?.description_category_id)&&p.draft.description_category_id>0&&Number.isSafeInteger(p.draft?.type_id)&&p.draft.type_id>0);
+        const categoryId=withCategory?.draft.description_category_id||null;
+        const typeId=withCategory?.draft.type_id||null;
+        let attributes=null,issue=null;
+        if(categoryId&&typeId&&apiKey&&store.state.settings.clientId){
+          try{
+            attributes=(await ozon.getAttributes(credentials(),{description_category_id:categoryId,type_id:typeId},ozonOptions)).result;
+            await store.transact(state=>{state.categories[`${categoryId}:${typeId}`]={description_category_id:categoryId,type_id:typeId,fetchedAt:now(),attributes};});
+          }catch(error){issue=`未能实时读取 Ozon 类目属性：${error.message}`;}
+        }else issue=categoryId&&typeId?'Ozon 店铺尚未连接，无法核实当前类目的变体属性。':'此商品尚未由 Codex 确认真实 Ozon 类目和类型；现在只显示基于商品名称的推荐维度。';
+        const rule=suggestVariantRules({title:product.source.title,groupNames:(product.source.variant_groups||[]).map(g=>g.name),attributes,categoryId,typeId});
+        json(res,{...rule,issue,checked_at:attributes?now():null});
+        return;
+      }
       match = route.match(/^\/api\/products\/([^/]+)\/variants$/);
       if (match && req.method === 'POST') {
         const data = await readJson(req);
@@ -328,11 +348,11 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
             const existed=prior.find(p=>JSON.stringify(p.source.selected_variant||[])===JSON.stringify(entry.selection));
             if(existed){
               const mapped=existed.source.ozon_variant;
-              if(mapped?.axis!==plan.axis||mapped?.axis_label!==plan.axis_label||mapped?.value!==entry.ozon_value||mapped?.notes!==plan.notes)throw new InputError('已有该进货规格，但 Ozon 显示规则不同。请先删除尚未发布的旧变体，再重新生成。',409);
+              if(mapped?.axis!==plan.axis||mapped?.axis_label!==plan.axis_label||mapped?.value!==entry.ozon_value||mapped?.notes!==plan.notes||(mapped?.attribute_id||null)!==plan.attribute_id)throw new InputError('已有该进货规格，但 Ozon 显示规则不同。请先删除尚未发布的旧变体，再重新生成。',409);
               reused.push(existed);continue;
             }
             if(prior.length+created.length>=20)throw new InputError('每个货源最多创建20个销售变体。');
-            const variantSource=normalizeSource({...parent.source,selected_variant:entry.selection,ozon_variant:{axis:plan.axis,axis_label:plan.axis_label,value:entry.ozon_value,family_key:familyKey,notes:plan.notes}});
+            const variantSource=normalizeSource({...parent.source,selected_variant:entry.selection,ozon_variant:{axis:plan.axis,axis_label:plan.axis_label,value:entry.ozon_value,family_key:familyKey,notes:plan.notes,...(plan.attribute_id?{attribute_id:plan.attribute_id}:{})}});
             const id=randomUUID(),productNo=state.settings.nextProductNo++,createdAt=now();
             const item={id,productNo,source:variantSource,sourceHash:effectiveSourceHash(variantSource,parent.supplemental,parent.listingContext),variantParentId:parent.id,variantFamilyKey:familyKey,draft:null,contentReview:null,status:'collected',sample:false,errors:[],taskId:null,revision:1,createdAt,updatedAt:createdAt,
               ...(parent.supplemental?{supplemental:structuredClone(parent.supplemental)}:{}),
