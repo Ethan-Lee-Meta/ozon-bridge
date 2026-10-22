@@ -1,4 +1,5 @@
 import { renderWorkbench, renderPromptPanel, renderMediaSettings, installWorkbench, productLabel } from './workbench.js';
+import { downloadLocalFile, saveBrowserBlob } from './browser-download.js';
 let workflowState = {};
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -177,11 +178,8 @@ async function loadFullPrompt() {
 async function downloadSourcePackage(id, button) {
   await busy(button,async()=>{
     const result = await api(`/api/products/${encodeURIComponent(id)}/source-package`,{});
-    const anchor = document.createElement('a');
-    anchor.href = `/api/products/${encodeURIComponent(id)}/source-package`;
-    anchor.download = `${id}.source-package.zip`;
-    anchor.click();
-    toast(result.message || '资料包已准备并开始下载。请检查包内清单中的图片缺失记录。','success');
+    await downloadLocalFile(result.download_url || `/api/products/${encodeURIComponent(id)}/source-package`,{filename:`${id}.source-package.zip`});
+    toast('已通过浏览器保存资料包。请检查浏览器的下载记录及 ZIP 内缺失清单。','success');
   },'准备资料包…');
 }
 
@@ -197,7 +195,7 @@ async function openMaterials(id) {
   };
   const convertedImages = (record.images || []).filter(image => ['converted', 'converted_reference'].includes(image.origin));
   const sourceImages = (record.images || []).filter(image => !['converted', 'converted_reference'].includes(image.origin));
-  const renderImages = images => images.map(image=>`<figure>${imageUrl(image)?`<a href="${esc(imageUrl(image))}" target="_blank" rel="noopener noreferrer"><img src="${esc(imageUrl(image))}" alt="${esc(image.filename || '商品参考图片')}" loading="lazy" referrerpolicy="no-referrer"></a>`:'<div class="notice warning">图片未备份或无法预览</div>'}<figcaption>${esc(image.filename || '')}<br>${esc({source:'来源图',supplemental:'补充图',converted:'转换图',converted_reference:'转换图'}[image.origin] || image.origin || '')} · ${esc(image.status || '状态未记录')}<br><code>${esc(image.sha256 || '无文件摘要')}</code>${image.local_url?`<br><a href="${esc(image.local_url)}?download=1" download>下载这张图片 ↓</a>`:''}</figcaption></figure>`).join('') || '<p class="section-description">暂未记录图片。</p>';
+  const renderImages = images => images.map(image=>`<figure>${imageUrl(image)?`<a href="${esc(imageUrl(image))}" target="_blank" rel="noopener noreferrer"><img src="${esc(imageUrl(image))}" alt="${esc(image.filename || '商品参考图片')}" loading="lazy" referrerpolicy="no-referrer"></a>`:'<div class="notice warning">图片未备份或无法预览</div>'}<figcaption>${esc(image.filename || '')}<br>${esc({source:'来源图',supplemental:'补充图',converted:'转换图',converted_reference:'转换图'}[image.origin] || image.origin || '')} · ${esc(image.status || '状态未记录')}<br><code>${esc(image.sha256 || '无文件摘要')}</code>${image.local_url?`<br><a href="${esc(image.local_url)}?download=1" download="${esc(image.filename||'product-image')}">下载这张图片 ↓</a>`:''}</figcaption></figure>`).join('') || '<p class="section-description">暂未记录图片。</p>';
   const draft = record.conversion?.draft || record.conversion;
   const convertedPreview = draft ? `<section class="editor-section" id="converted-preview"><h3>俄语转换结果 · ${convertedImages.length} 张成品图</h3><div class="notice warning">${record.content_review?.publish_ready ? '内容审核已记录，仍须通过软件上架检查。' : '已导入本机，尚不可直接上架。请处理商品卡片中的待补事项。'}</div><h4>${esc(draft.name)}</h4><p class="materials-text">${esc(draft.description)}</p><div class="materials-images">${renderImages(convertedImages)}</div></section>` : '';
   const textRecords = record.image_text?.records || [];
@@ -250,9 +248,7 @@ async function copy(value, message = '已复制') {
 }
 
 function downloadJson(value, filename) {
-  const url = URL.createObjectURL(new Blob([json(value)], {type:'application/json;charset=utf-8'}));
-  const anchor = document.createElement('a'); anchor.href = url; anchor.download = filename; anchor.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return saveBrowserBlob(new Blob([json(value)], {type:'application/json;charset=utf-8'}), filename);
 }
 
 function badge(product) { return `<span class="badge ${esc(product.status || 'unknown')}">${esc(sellerUiVerified(product)?'后台发布已核验':statusLabels[product.status] || product.status || '状态待确认')}</span>`; }
@@ -498,6 +494,20 @@ function bindForms() {
 }
 
 document.addEventListener('click', async event => {
+  // All same-origin file links are downloaded through fetch + blob:, never
+  // by navigating to HTTP attachment URLs that external managers can capture.
+  const downloadLink=event.target.closest('a[download]');
+  if(downloadLink) {
+    const href=downloadLink.getAttribute('href');
+    if(href?.startsWith('/api/')) {
+      event.preventDefault();
+      try {
+        await downloadLocalFile(href,{filename:downloadLink.getAttribute('download')||undefined});
+        toast('文件已交给浏览器保存，请查看浏览器下载记录。','success');
+      } catch(error){toast(error.message||'浏览器下载失败。','error');}
+      return;
+    }
+  }
   const close = event.target.closest('[data-close]');
   if (close) { document.getElementById(close.dataset.close)?.close(); if(close.dataset.close==='listing-context-dialog'){listingContextEditor=null;listingContextRequest++;} return; }
   const navigation = event.target.closest('[data-view]');
