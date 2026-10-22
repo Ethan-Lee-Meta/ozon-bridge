@@ -167,7 +167,13 @@
                 "size",
                 "quantity",
                 "model",
-                "custom"
+                "custom",
+                "weight",
+                "scent",
+                "diameter",
+                "memory",
+                "cover",
+                "pattern"
               ]
             },
             "axis_label": {
@@ -187,6 +193,10 @@
             "notes": {
               "type": "string",
               "maxLength": 500
+            },
+            "attribute_id": {
+              "type": "integer",
+              "minimum": 1
             }
           }
         }
