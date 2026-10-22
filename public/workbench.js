@@ -55,7 +55,7 @@ export function renderVariantPicker(product, selected = {}) {
   const complete=groups.every(group=>(selected[group.name]||current.find(entry=>entry.name===group.name)?.value) && group.values.some(v=>v.label===(selected[group.name]||current.find(entry=>entry.name===group.name)?.value)));
   return `<div class="wb-sku-picker"><p class="wb-sku-desc">只要像在拼多多下单一样选择要销售的规格。页面展示价：${esc(product.source.price||'未记录')}（不是该 SKU 的已确认采购价）；不在这里下单。Codex 将接管俄语转换、类目与定价核实、图片流程。</p>${options}<p class="wb-sku-footnote">这里只记录选择意向，尚不能证明组合有库存或能按页面最低价购买；平台的真实报价与供货条件仍需核验。</p><button type="button" class="button primary" data-wf-action="variant-save" data-id="${esc(product.id)}" ${complete?'':'disabled'}>确认规格并交给 Codex 自动处理</button></div>`;
 }
-const ozonAxisLabels={volume:'容量',color:'颜色',size:'尺寸',quantity:'数量',model:'型号',custom:'自定义'};
+const ozonAxisLabels={volume:'容量',color:'颜色',size:'尺寸',weight:'净含量/重量',quantity:'包装数量',scent:'香型',diameter:'直径',memory:'存储容量',cover:'装帧',pattern:'图案',model:'型号',custom:'自定义'};
 export function combinationsOf(selected,groups,max=20) {
   let combinations=[[]];
   for(const group of groups){
@@ -73,11 +73,20 @@ function suggestedValue(combination,axis) {
   const unique=[...new Set(matches)];
   return unique.length===1?unique[0]:'';
 }
-export function renderMultiVariantPicker(product,{selected={},axis='volume',axisLabel='',values={},included=[],notes=''}={}){
+export function renderMultiVariantPicker(product,{selected={},axis='volume',axisLabel='',attributeId=null,values={},included=[],notes='',recommendation=null}={}){
   const groups=product.source?.variant_groups||[];
   if(!groups.length)return renderVariantPicker(product);
   const combos=combinationsOf(selected,groups);
   const label=axisLabel||ozonAxisLabels[axis]||'自定义';
+  const live=recommendation?.evidence==='live';
+  const candidates=recommendation?.candidates||[];
+  const selectableAxes=live?[...new Set(candidates.map(candidate=>candidate.axis))]:Object.keys(ozonAxisLabels);
+  const allowed=selectableAxes.includes(axis);
+  const sameAxis=candidates.filter(a=>a.axis===axis);
+  const aspect=candidates.find(a=>a.id===Number(attributeId))||(sameAxis.length===1?sameAxis[0]:null);
+  const liveMeta=live?`<p class="wb-sku-footnote">已查询 Ozon 真实类目 ${esc(recommendation.category_id)} / 类型 ${esc(recommendation.type_id)}。仅显示 is_aspect=true 的买家可选差异属性，仍需检查字典值及同卡型号。</p>${!allowed?'<p class="wb-sku-error">当前所选分规格维度不属于该 Ozon 类目的变体属性，请调整。</p>':''}${!candidates.length?'<p class="wb-sku-error">当前类目没有可证实的变体属性。只能分别创建商品，不能宣称可在同一卡片中切换。</p>':''}`: `<p class="wb-sku-footnote">当前是商品类型启发式推荐，尚未通过 Ozon 实时类目属性核验。Codex 将先确认类目，再映射实际平台属性。</p>`;
+  const attributeOptions=live&&candidates.length?`<label>实际 Ozon 属性（由当前类目返回）<select data-wf-aspect-id><option value="">请选择真实分规格属性</option>${candidates.filter(item=>item.axis===axis).map(item=>`<option value="${item.id}" ${item.id===Number(attributeId||aspect?.id)?'selected':''}>${esc(item.name)} · ID ${item.id}${item.dictionary_id?' · 字典':''}</option>`).join('')}</select></label>`:'';
+
   const selectors=groups.map((group,index)=>`<fieldset class="wb-sku-group"><legend>${esc(group.name)} <span>可多选</span></legend><div class="wb-sku-options">${group.values.map(option=>{
     const checked=(selected[group.name]||[]).includes(option.label);
     return `<button type="button" class="wb-sku-option${checked?' selected':''}" data-wf-action="variant-multi-choice" data-id="${esc(product.id)}" data-group-index="${index}" data-option-label="${esc(option.label)}" aria-pressed="${checked}">${option.image?`<img src="${esc(imageUrl(option.image))}" alt="" loading="lazy" referrerpolicy="no-referrer">`:''}<span>${esc(option.label)}</span></button>`;
@@ -88,7 +97,7 @@ export function renderMultiVariantPicker(product,{selected={},axis='volume',axis
     const value=values[key]??suggestedValue(selection,axis);
     return `<div class="wb-sku-combo"><label class="wb-sku-combo-select"><input type="checkbox" data-wf-variant-include="${index}" ${checked?'checked':''}><span>${esc(selection.map(x=>x.value).join(' + '))}</span></label><label>${esc(label)}（Ozon 买家端）<input data-wf-variant-value="${index}" maxlength="100" value="${esc(value)}" placeholder="例如：500 ml，或自定义名称"></label></div>`;
   }).join('')}</div>`;
-  return `<div class="wb-sku-picker wb-sku-multi"><p class="wb-sku-desc">勾选要销售的多个拼多多规格，每个所选组合会生成一条独立 Ozon 商品记录。无需填写 JSON；本操作不下单或上架。</p>${selectors}<fieldset class="wb-sku-group"><legend>Ozon 如何展示这些规格</legend><label>展示属性<select data-wf-rule-axis>${Object.entries(ozonAxisLabels).map(([key,text])=>`<option value="${key}" ${key===axis?'selected':''}>${text}</option>`).join('')}</select></label><label>显示属性名称<input data-wf-axis-label maxlength="40" value="${esc(label)}" placeholder="例如 容量"></label><p class="wb-sku-footnote">可将拼多多“500ml＋送酒杯”映射成 Ozon 的“容量：500 ml”。赠品只放对应款式的图片或描述，且必须核实。</p></fieldset>${chosen}<label class="wb-sku-note">转换规则（可编辑）<textarea data-wf-rule-notes maxlength="500" rows="3">${esc(notes||product.variantRuleNotes||'仅按用户选定属性分组；原规格名称中的赠品、套餐赠送文字不加入Ozon规格名称。赠品是否实际包含，应逐款核实后才写进图片或描述。')}</textarea></label><p class="wb-sku-footnote">Ozon 同卡分组还需根据真实类目属性建立共同型号、独立货号与可区分的变体属性，Codex 将检查；当前点击不保证平台已完成合并。</p><button type="button" class="button primary" data-wf-action="variant-multi-save" data-id="${esc(product.id)}" ${combos?.length?'':'disabled'}>创建所选规格并交给 Codex</button></div>`;
+  return `<div class="wb-sku-picker wb-sku-multi"><p class="wb-sku-desc">勾选要销售的多个拼多多规格，每个所选组合会生成一条独立 Ozon 商品记录。无需填写 JSON；本操作不下单或上架。</p>${selectors}<fieldset class="wb-sku-group"><legend>Ozon 如何展示这些规格</legend><label>展示属性<select data-wf-rule-axis>${Object.entries(ozonAxisLabels).filter(([key])=>!live||selectableAxes.includes(key)||key===axis).map(([key,text])=>`<option value="${key}" ${key===axis?'selected':''}>${text}</option>`).join('')}</select></label>${attributeOptions}${liveMeta}<label>显示属性名称<input data-wf-axis-label maxlength="40" value="${esc(label)}" placeholder="例如 容量"></label><p class="wb-sku-footnote">可将拼多多“500ml＋送酒杯”映射成 Ozon 的“容量：500 ml”。赠品只放对应款式的图片或描述，且必须核实。</p></fieldset>${chosen}<label class="wb-sku-note">转换规则（可编辑）<textarea data-wf-rule-notes maxlength="500" rows="3">${esc(notes||product.variantRuleNotes||'仅按用户选定属性分组；原规格名称中的赠品、套餐赠送文字不加入Ozon规格名称。赠品是否实际包含，应逐款核实后才写进图片或描述。')}</textarea></label><p class="wb-sku-footnote">Ozon 同卡分组还需根据真实类目属性建立共同型号、独立货号与可区分的变体属性，Codex 将检查；当前点击不保证平台已完成合并。</p><button type="button" class="button primary" data-wf-action="variant-multi-save" data-id="${esc(product.id)}" ${combos?.length&&(!live||(allowed&&aspect))?'':'disabled'}>创建所选规格并交给 Codex</button></div>`;
 }
 
 function selectedVariantText(product){
@@ -198,11 +207,28 @@ export function installWorkbench({api,refresh,getState,getWorkflow,toast,copy,pu
     if(event.target.matches('[data-wf-rule-axis]')){
       const next=event.target.value;
       multiVariantState.axis=next;
+      multiVariantState.dirty=true;
       multiVariantState.axisLabel=ozonAxisLabels[next]||'自定义';
+      const candidates=multiVariantState.recommendation?.candidates?.filter(a=>a.axis===next)||[];
+      multiVariantState.attributeId=multiVariantState.recommendation?.evidence==='live'&&candidates.length===1?candidates[0].id:null;
       multiVariantState.values={};
       const product=getState().products.find(p=>p.id===choosingVariant);
       const view=document.querySelector('#wb-dialog .wb-sku-picker');
       if(product&&view)view.outerHTML=renderMultiVariantPicker(product,multiVariantState);
+      return;
+    }
+    if(event.target.matches('[data-wf-aspect-id]')){
+      const candidate=multiVariantState.recommendation?.candidates?.find(c=>String(c.id)===event.target.value);
+      if(candidate){
+        multiVariantState.axis=candidate.axis;
+        multiVariantState.attributeId=candidate.id;
+        multiVariantState.axisLabel=ozonAxisLabels[candidate.axis]||'自定义';
+        multiVariantState.dirty=true;
+        multiVariantState.values={};
+        const product=getState().products.find(p=>p.id===choosingVariant);
+        const view=document.querySelector('#wb-dialog .wb-sku-picker');
+        if(product&&view)view.outerHTML=renderMultiVariantPicker(product,multiVariantState);
+      }
       return;
     }
     if(event.target.matches('[data-wf-axis-label]'))multiVariantState.axisLabel=event.target.value;
@@ -259,8 +285,23 @@ export function installWorkbench({api,refresh,getState,getWorkflow,toast,copy,pu
         variantSelection=Object.fromEntries((product.source?.selected_variant||[]).map(item=>[item.name,item.value]));
         const values=product.source?.variant_groups?.flatMap(g=>g.values.map(v=>v.label))||[];
         const guessVolume=values.some(v=>/(?:\d+(?:\.\d+)?)\s*(?:ml|毫升|升|l)/i.test(v));
-        multiVariantState={selected:{},axis:guessVolume?'volume':'custom',axisLabel:guessVolume?'容量':'自定义',values:{},included:[]};
+        multiVariantState={selected:{},axis:guessVolume?'volume':'custom',axisLabel:guessVolume?'容量':'自定义',attributeId:null,values:{},included:[],recommendation:null,dirty:false};
         dialog(`${productLabel(product)} · 多选销售规格`,renderMultiVariantPicker(product,multiVariantState));
+        // No Ozon credentials leave a transparent heuristic; live data, when
+        // available, overrides unmodified defaults only.
+        try{
+          const evidence=await api(`/api/products/${encodeURIComponent(id)}/ozon-variant-rules`,{});
+          if(choosingVariant===id&&document.querySelector('#wb-dialog[open] .wb-sku-picker')){
+            multiVariantState.recommendation=evidence;
+            if(!multiVariantState.dirty&&evidence.suggested_axis){
+              multiVariantState.axis=evidence.suggested_axis;
+              multiVariantState.axisLabel=ozonAxisLabels[evidence.suggested_axis]||'自定义';
+              const candidates=evidence.candidates.filter(c=>c.axis===evidence.suggested_axis);
+              multiVariantState.attributeId=evidence.evidence==='live'&&candidates.length===1?candidates[0].id:null;
+            }
+            document.querySelector('#wb-dialog .wb-sku-picker').outerHTML=renderMultiVariantPicker(product,multiVariantState);
+          }
+        }catch(error){toast('Ozon 变体规则推荐暂不可用：'+error.message,'error');}
         return;
       }
       if(action==='variant-multi-choice'){
@@ -286,10 +327,12 @@ export function installWorkbench({api,refresh,getState,getWorkflow,toast,copy,pu
         if(!combos?.length)throw new Error('请至少勾选一个有效进货组合，最多20个。');
         const axis=holder.querySelector('[data-wf-rule-axis]')?.value||multiVariantState.axis;
         const axis_label=holder.querySelector('[data-wf-axis-label]')?.value.trim();
+        const attribute_id=holder.querySelector('[data-wf-aspect-id]')?.value||null;
+        if(multiVariantState.recommendation?.evidence==='live'&&!multiVariantState.recommendation.candidates.some(c=>String(c.id)===attribute_id&&c.axis===axis))throw new Error('选定的 Ozon 属性不是当前类目的真实变体属性，请重新选择。');
         const notes=holder.querySelector('[data-wf-rule-notes]')?.value.trim()||'';
         const variants=combos.map((selection,index)=>({selection,ozon_value:holder.querySelector(`[data-wf-variant-value="${index}"]`)?.value.trim(),include:holder.querySelector(`[data-wf-variant-include="${index}"]`)?.checked})).filter(item=>item.include);
         if(!variants.length)throw new Error('请勾选至少一行实际要出售的规格组合。');
-        const result=await api(`/api/products/${encodeURIComponent(id)}/variants`,{axis,axis_label,notes,variants:variants.map(({include,...item})=>item)});
+        const result=await api(`/api/products/${encodeURIComponent(id)}/variants`,{axis,axis_label,notes,...(attribute_id?{attribute_id:Number(attribute_id)}:{}),variants:variants.map(({include,...item})=>item)});
         choosingVariant=null;
         document.querySelector('#wb-dialog')?.close();
         await refresh();

@@ -203,3 +203,21 @@ test('variant source card never offers a publish button and children show their 
  assert.doesNotMatch(html,/data-wf-action="variant" data-id="child"/);
  assert.equal((html.match(/data-wf-action="publish"/g)||[]).length,0);
 });
+
+test('Ozon variation selector clearly distinguishes heuristic names and live is_aspect attributes',()=>{
+ const p={id:'seat-rules',source:{title:'坐垫',variant_groups:[{name:'尺寸',values:[{label:'40 x 40 cm'},{label:'45 x 45 cm'}]}]}};
+ const heuristic={evidence:'heuristic',candidates:[{axis:'size',label:'尺寸',name:'尺寸',id:null,is_aspect:false}],note:'候选'};
+ const inferred=renderMultiVariantPicker(p,{axis:'size',axisLabel:'尺寸',recommendation:heuristic,selected:{尺寸:['40 x 40 cm']}});
+ assert.match(inferred,/尚未通过 Ozon 实时类目属性核验/);
+ assert.doesNotMatch(inferred,/data-wf-aspect-id/);
+ const live={evidence:'live',category_id:123,type_id:456,candidates:[{id:35,axis:'size',name:'Размер, см',is_aspect:true,dictionary_id:0},{id:25,axis:'color',name:'Цвет',is_aspect:true,dictionary_id:50}]};
+ const verified=renderMultiVariantPicker(p,{axis:'size',axisLabel:'尺寸',attributeId:35,recommendation:live,selected:{尺寸:['40 x 40 cm']}});
+ assert.match(verified,/is_aspect=true/);
+ assert.match(verified,/data-wf-aspect-id/);
+ assert.match(verified,/Размер, см · ID 35/);
+ assert.doesNotMatch(verified,/材料 · ID/);
+ assert.match(verified,/data-wf-action="variant-multi-save"/);
+ const prohibited=renderMultiVariantPicker(p,{axis:'volume',axisLabel:'容量',recommendation:live,selected:{尺寸:['40 x 40 cm']}});
+ assert.match(prohibited,/不属于该 Ozon 类目的变体属性/);
+ assert.match(prohibited,/data-wf-action="variant-multi-save" data-id="seat-rules" disabled/);
+});

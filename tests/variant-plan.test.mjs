@@ -31,7 +31,7 @@ test('source hash and schema bind Ozon presentation rule to a real PDD variant',
  assert.throws(()=>normalizeSource({...source,ozon_variant:{axis:'volume',axis_label:'容量',value:'250 ml',family_key:'PDD-TEST',notes:''}}),/完整/);
 });
 test('live Ozon metadata and common model/volume attribute are required for joint publication',()=>{
- const attrs=[{id:9048,name:'Объединить в одной карточке'},{id:52,name:'Объем, мл'}];
+ const attrs=[{id:9048,name:'Объединить в одной карточке',is_aspect:false},{id:52,name:'Объем, мл',is_aspect:true,dictionary_id:0}];
  const make=(id,value,kind='ok')=>({id,variantParentId:'parent',source:{ozon_variant:{axis:'volume',axis_label:'容量',value,family_key:'PDD-FLASK',notes:''}},draft:{description_category_id:123,type_id:456,attributes:kind==='ok'?[{id:9048,values:[{value:'Фляга туристическая F1'}]},{id:52,values:[{value}]}]:[] }});
  const p=make('a','250 ml'),q=make('b','500 ml');
  assert.deepEqual(validateOzonVariantGroup(p,[p,q],['a','b'],attrs),[]);
@@ -39,6 +39,7 @@ test('live Ozon metadata and common model/volume attribute are required for join
  assert.ok(validateOzonVariantGroup(p,[p,q],['a'],attrs).some(x=>x.includes('整组')));
  assert.ok(validateOzonVariantGroup(p,[p,q],['a','b'],[]).some(x=>x.includes('实时')));
  assert.ok(validateOzonVariantGroup(p,[p,q],['a','b'],attrs.slice(1)).some(x=>x.includes('9048')));
+ assert.ok(validateOzonVariantGroup(p,[p,q],['a','b'],[{...attrs[0]},{...attrs[1],is_aspect:false}]).some(x=>x.includes('is_aspect')));
  assert.ok(validateOzonVariantGroup(p,[p,{...q,draft:{...q.draft,attributes:[]}}],['a','b'],attrs).some(x=>x.includes('型号')));
 });
 test('HTTP creates each PDD choice as independent Ozon child SKU and refuses duplicates/false combinations',async t=>{
