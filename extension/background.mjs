@@ -48,8 +48,7 @@ async function capture(tabId) {
       for (let i=0;i<14;i++) { window.scrollTo(0, Math.min(document.documentElement.scrollHeight, (i+1)*innerHeight)); await new Promise(resolve=>setTimeout(resolve,180)); }
       window.scrollTo(0,old);
     } });
-    const output = await chrome.scripting.executeScript({ target: { tabId }, func: collectProductPage });
-    const source = output[0]?.result;
+    const source = await collectWithSkuFallback(tabId);
     if (!source?.title || !source.images?.length) throw new Error('页面图片/标题未加载完整，请完成登录或规格选择，再点击插件采集。');
     const page = await chrome.tabs.get(tabId);
     await request(`/api/extension/capture/${job.id}`, { lease: job.lease, source, navigation: {requested_url:job.url,page_url:page.url} });
