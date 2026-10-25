@@ -63,8 +63,7 @@ $('capture').addEventListener('click', async () => {
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (!tab?.id) throw new Error('没有找到当前标签页。');
-    const results = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: collectProductPage });
-    const result = results[0]?.result;
+    const result = await collectWithSkuFallback(tab.id);
     if (!result?.url) throw new Error('未能读取页面。请确认商品页已加载，并在页面内手动完成登录或验证。');
     render(result);
     // Persist the current preview only in this browser, so popup closure does not lose it.
