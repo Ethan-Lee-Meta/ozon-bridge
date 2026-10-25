@@ -17,7 +17,7 @@ export function inspectPddPageSkuState() {
   if (!product || typeof product !== 'object') return null;
   const identity=product.goods_id||product.goodsId||product.goodsID;
   if (identity!=null && String(identity)!==pageId) return null;
-  const clean=value=>typeof value==='string'||typeof value==='number'?String(value).replace(/[\u0000-\u001f]/g,' ').replace(/\s+/g,' ').trim().slice(0,100):'';
+  const clean=(value,limit=100)=>typeof value==='string'||typeof value==='number'?String(value).replace(/[\u0000-\u001f]/g,' ').replace(/\s+/g,' ').trim().slice(0,limit):'';
   const groups=[], names=new Map();
   const add=(name,value,image='')=>{
     name=clean(name).slice(0,40);value=clean(value);
@@ -55,7 +55,7 @@ export function inspectPddPageSkuState() {
         }
         if(hit)skuRows++;
       }else{
-        const text=clean(sku.props_names||sku.properties_name||sku.propertiesName||'');
+        const text=clean(sku.props_names||sku.properties_name||sku.propertiesName||'',1000);
         let hit=0;
         if(text) for(const pair of text.split(';').slice(0,8)){
           const match=pair.match(/^(?:(?:\d+:){2})?([^:：]{1,40})[:：](.{1,100})$/);
