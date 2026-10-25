@@ -26,7 +26,7 @@ export function inspectPddPageSkuState() {
     const group=names.get(name);
     if(group.values.some(v=>v.label===value)||group.values.length>=36)return;
     let normalized='';
-    if(typeof image==='string'&&image.length<2048) {
+    if(typeof image==='string'&&image.trim()&&image.length<2048) {
       try{
         const url=new URL(image,current.href);
         if(['http:','https:'].includes(url.protocol)&&!url.username&&!url.password&&!url.port)normalized=url.href;
