@@ -51,7 +51,7 @@ export function inspectPddPageSkuState() {
         for(const part of parts.slice(0,8)){
           const name=part?.spec_key||part?.parent_name||part?.specKey||part?.name;
           const value=part?.spec_value||part?.spec_name||part?.specValue||part?.value;
-          if(name&&value){add(name,value,part?.thumb_url||part?.image||sku?.thumb_url||'');hit++;}
+          if(name&&value){add(name,value,part?.thumb_url||part?.image||'');hit++;}
         }
         if(hit)skuRows++;
       }else{
