@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {inspectPddPageSkuState} from '../extension/sku-state.mjs';
+import {installInPageSkuButton} from '../extension/page-button.mjs';
 import {collectWithSkuFallback} from '../extension/collect-flow.mjs';
 import {collectProductPage} from '../extension/collector.mjs';
 import {createApp} from '../server.mjs';
@@ -103,4 +104,44 @@ test('recapture of goods1 SKU adds actual groups to the existing product, preser
   assert.notEqual(after.sourceHash,before.sourceHash);
   assert.equal(app.store.state.products.length,1);
   assert.equal((await capture({...oldSource,variant_groups:groups})).duplicate,true);
+});
+
+test('page-local SKU button remains on product page and messages background without popup focus',t=>{
+  const orig={location:globalThis.location,document:globalThis.document,chrome:globalThis.chrome};
+  t.after(()=>Object.assign(globalThis,orig));
+  globalThis.location={href:productUrl};
+  const nodes=[];
+  const createElement=tag=>({
+    tag,style:{},children:[],listeners:{},attached:false,
+    addEventListener(name,fn){this.listeners[name]=fn;},
+    setAttribute(name,value){this[name]=value;},
+    append(...children){this.children.push(...children);},
+    remove(){this.attached=false;nodes.splice(nodes.indexOf(this),1);}
+  });
+  globalThis.document={
+    createElement,
+    getElementById(id){return nodes.find(n=>n.id===id)||null;},
+    documentElement:{append(node){node.attached=true;nodes.push(node);}}
+  };
+  const messages=[];
+  globalThis.chrome={runtime:{lastError:null,sendMessage(msg,callback){messages.push(msg);callback({ok:true,message:'已同步到商品 #0009'});}}};
+  const result=installInPageSkuButton();
+  assert.equal(result.installed,true);
+  const wrapper=nodes[0];
+  const [button,message,close]=wrapper.children;
+  assert.equal(button.textContent,'采集当前规格 → 商品桥');
+  button.listeners.click();
+  assert.deepEqual(messages,[{type:'capture-pdd-sku-from-page'}]);
+  assert.equal(button.disabled,false);
+  assert.match(message.textContent,/商品 #0009/);
+  assert.equal(installInPageSkuButton().already,true);
+  assert.equal(nodes.length,1);
+  close.listeners.click();
+  assert.equal(nodes.length,0);
+});
+test('page capture button cannot be installed on other sites',t=>{
+  const old=globalThis.location;
+  t.after(()=>{globalThis.location=old;});
+  globalThis.location={href:'https://example.com/goods1.html?goods_id=123'};
+  assert.throws(installInPageSkuButton,/拼多多商品详情页/);
 });
