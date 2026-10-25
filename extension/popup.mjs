@@ -74,6 +74,17 @@ $('capture').addEventListener('click', async () => {
   } finally { setBusy(false); }
 });
 
+$('install-page-capture').addEventListener('click',async()=>{
+  try {
+    const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
+    if(!tab?.id)throw new Error('没有找到拼多多商品页。');
+    await chrome.scripting.executeScript({target:{tabId:tab.id},func:installInPageSkuButton});
+    // The popup closes so that PDD's SKU sheet can remain open while the
+    // user presses the button inside that same tab.
+    window.close();
+  } catch(error){setStatus(error.message||'无法显示采集按钮，请检查商品页与扩展权限。','error');}
+});
+
 $('select-all').addEventListener('click', () => { $('images').querySelectorAll('input').forEach(input => { input.checked = true; }); updateImageCount(); });
 $('select-none').addEventListener('click', () => { $('images').querySelectorAll('input').forEach(input => { input.checked = false; }); updateImageCount(); });
 
