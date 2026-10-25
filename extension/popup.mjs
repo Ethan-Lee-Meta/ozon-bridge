@@ -1,4 +1,5 @@
-import { collectProductPage } from './collector.mjs';
+import { collectWithSkuFallback } from './collect-flow.mjs';
+import { installInPageSkuButton } from './page-button.mjs';
 
 const $ = id => document.getElementById(id);
 let source = null;
@@ -62,8 +63,7 @@ $('capture').addEventListener('click', async () => {
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
     if (!tab?.id) throw new Error('没有找到当前标签页。');
-    const results = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: collectProductPage });
-    const result = results[0]?.result;
+    const result = await collectWithSkuFallback(tab.id);
     if (!result?.url) throw new Error('未能读取页面。请确认商品页已加载，并在页面内手动完成登录或验证。');
     render(result);
     // Persist the current preview only in this browser, so popup closure does not lose it.
@@ -72,6 +72,17 @@ $('capture').addEventListener('click', async () => {
   } catch (error) {
     setStatus(error.message?.includes('Cannot access') || error.message?.includes('cannot be scripted') ? '无法读取这个页面。请打开拼多多商品详情页，再点击扩展图标。' : error.message || '采集失败，请刷新商品页后重试。', 'error');
   } finally { setBusy(false); }
+});
+
+$('install-page-capture').addEventListener('click',async()=>{
+  try {
+    const [tab]=await chrome.tabs.query({active:true,currentWindow:true});
+    if(!tab?.id)throw new Error('没有找到拼多多商品页。');
+    await chrome.scripting.executeScript({target:{tabId:tab.id},func:installInPageSkuButton});
+    // The popup closes so that PDD's SKU sheet can remain open while the
+    // user presses the button inside that same tab.
+    window.close();
+  } catch(error){setStatus(error.message||'无法显示采集按钮，请检查商品页与扩展权限。','error');}
 });
 
 $('select-all').addEventListener('click', () => { $('images').querySelectorAll('input').forEach(input => { input.checked = true; }); updateImageCount(); });

@@ -114,8 +114,8 @@ export function collectProductPage() {
   // never from arbitrary page text, reviews or guessed combinations. PDD changes
   // classes often; unsupported dialogs will safely return no options.
   const variant_groups = [];
-  const variantTitle = /^(?:颜色|颜色分类|色号|尺寸|尺码|规格|规格型号|款式|型号|套餐|套餐类型|版本|容量|数量|包装|组合|大小)$/;
-  const roots = [...document.querySelectorAll('[role="dialog"], [aria-modal="true"], [class*="sku-modal"], [class*="skuModal"], [class*="sku-panel"], [class*="skuPanel"], [class*="sku-selector"], [class*="skuSelector"]')].slice(0, 30).filter(visible);
+  const variantTitle = /^(?:颜色|颜色分类|色号|尺寸|尺码|规格|规格型号|款式|型号|套餐|套餐类型|版本|容量|数量|包装|组合|大小|口味|香型|内存|存储容量|净含量|长度|直径)$/;
+  const roots = [...document.querySelectorAll('[role="dialog"], [aria-modal="true"], [class*="sku-modal"], [class*="skuModal"], [class*="sku-panel"], [class*="skuPanel"], [class*="sku-selector"], [class*="skuSelector"], [class*="spec-modal"], [class*="specModal"], [class*="spec-panel"], [class*="specPanel"], [class*="goods-spec"], [class*="goodsSpec"], [class*="sku-dialog"], [class*="skuDialog"]')].slice(0, 75).filter(visible);
   for (const root of roots) {
     const headings = [...root.querySelectorAll('span,div,h2,h3,h4,dt,strong')].slice(0, 300);
     for (const heading of headings) {
@@ -147,6 +147,29 @@ export function collectProductPage() {
           variant_groups.push({ name, values });
           break;
         }
+      }
+    }
+  }
+  // Some mobile layouts use completely hashed CSS class names and provide no
+  // dialog marker. Only use this fallback for interactive option controls
+  // beside a short SKU heading (never treat static parameter text as options).
+  if(!variant_groups.length) {
+    const headings=[...document.querySelectorAll('span,div,h2,h3,h4,dt,strong')].slice(0,4500);
+    for(const heading of headings) {
+      if(variant_groups.length>=8)break;
+      if((heading.childElementCount||0)>1||!visible(heading))continue;
+      const name=text(heading.innerText,40).replace(/[：:]$/, '').trim();
+      if(!variantTitle.test(name)||variant_groups.some(g=>g.name===name))continue;
+      for(let container=heading.parentElement,depth=0;container&&depth<4;container=container.parentElement,depth++){
+        const nodes=[...container.querySelectorAll('button,[role="radio"],[role="option"],[aria-checked],[data-sku-id],[data-spec-id]')].slice(0,75);
+        const options=[],seen=new Set();
+        for(const node of nodes){
+          if(!visible(node)||node===heading||node.contains?.(heading))continue;
+          const label=text(node.innerText||node.getAttribute?.('aria-label')||'',100);
+          if(!label||label===name||label.length>60||/^(?:确定|购买|立即购买|加入购物车|已选|请选择|数量|客服)/.test(label)||/[¥￥]\s*\d/.test(label)||seen.has(label))continue;
+          seen.add(label);options.push({label});
+        }
+        if(options.length>=2&&options.length<=36){variant_groups.push({name,values:options});break;}
       }
     }
   }

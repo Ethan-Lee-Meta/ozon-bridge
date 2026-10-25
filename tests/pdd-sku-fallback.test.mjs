@@ -1,0 +1,147 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import os from 'node:os';
+import path from 'node:path';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {inspectPddPageSkuState} from '../extension/sku-state.mjs';
+import {installInPageSkuButton} from '../extension/page-button.mjs';
+import {collectWithSkuFallback} from '../extension/collect-flow.mjs';
+import {collectProductPage} from '../extension/collector.mjs';
+import {createApp} from '../server.mjs';
+
+const id='853664129919';
+const productUrl=`https://mobile.yangkeduo.com/goods1.html?goods_id=${id}`;
+function withMainState(t,rawData,fn,href=productUrl){
+  const oldWindow=globalThis.window,oldLocation=globalThis.location;
+  globalThis.window={rawData,__INITIAL_STATE__:null,__NEXT_DATA__:null};
+  globalThis.location={href};
+  t.after(()=>{globalThis.window=oldWindow;globalThis.location=oldLocation;});
+  return fn();
+}
+test('PDD goods1 SKU parser uses true SKU rows, not guessed text or checkout information',t=>{
+  const rawData={store:{initDataObj:{goods:{goods_id:id,
+    sku:[{sku_id:1,quantity:30,group_price:2990,specs:[{spec_key:'容量',spec_value:'250ml',thumb_url:'https://img.pddpic.com/250.jpg'},{spec_key:'颜色',spec_value:'银色'}]},
+         {sku_id:2,quantity:4,group_price:3990,specs:[{spec_key:'容量',spec_value:'500ml'},{spec_key:'颜色',spec_value:'银色'}]}],
+    privateToken:'must-never-be-returned',
+    userInfo:{address:'secret'},
+    payInfo:{card:'secret'}}}}};
+  const result=withMainState(t,rawData,inspectPddPageSkuState);
+  assert.deepEqual(result.variant_groups,[
+    {name:'容量',values:[{label:'250ml',image:'https://img.pddpic.com/250.jpg'},{label:'500ml'}]},
+    {name:'颜色',values:[{label:'银色'}]},
+  ]);
+  assert.equal(result.sku_rows,2);
+  assert.equal(result.goods_id,id);
+  assert.ok(!JSON.stringify(result).includes('secret'));
+  assert.ok(!JSON.stringify(result).includes('price'));
+  assert.ok(!JSON.stringify(result).includes('sku_id'));
+});
+test('PDD SKU parser can read documented properties_name / props_names combinations',t=>{
+  const rawData={store:{initDataObj:{goods:{goodsId:id,sku_list:[
+    {sku_id:1,properties_name:'0:0:颜色:黑色;1:1:尺码:M'},
+    {sku_id:2,props_names:'颜色:白色;尺码:L'}
+  ]}}}};
+  const result=withMainState(t,rawData,inspectPddPageSkuState);
+  assert.deepEqual(result.variant_groups,[{name:'颜色',values:[{label:'黑色'},{label:'白色'}]},{name:'尺码',values:[{label:'M'},{label:'L'}]}]);
+});
+test('SKU fallback rejects mismatched product ID and other domains / login pages',t=>{
+  const rawData={store:{initDataObj:{goods:{goods_id:'999999',sku:[{specs:[{spec_key:'颜色',spec_value:'黑色'}]}]}}}};
+  assert.equal(withMainState(t,rawData,inspectPddPageSkuState),null);
+  assert.equal(withMainState(t,rawData,inspectPddPageSkuState,'https://evil.example/goods1.html?goods_id=999999'),null);
+  assert.equal(withMainState(t,rawData,inspectPddPageSkuState,'https://mobile.yangkeduo.com/login.html?goods_id=999999'),null);
+});
+test('SKU parser refuses to hallucinate variants when page only has product attributes',t=>{
+  const rawData={store:{initDataObj:{goods:{goods_id:id,description:'颜色:黑色,灰色',specs:[{name:'材质',value:'不锈钢'}],sku:[]}}}};
+  assert.equal(withMainState(t,rawData,inspectPddPageSkuState),null);
+});
+
+test('dual-world collector accepts verified same-goods SKU snapshot and removes stale missing warning',async()=>{
+  const calls=[];
+  const scripting={async executeScript({world,func}){
+    calls.push({world:world||'ISOLATED',func});
+    if(func===collectProductPage)return [{result:{url:productUrl,title:'测试酒壶',images:['https://img.pddpic.com/hero.jpg'],specs:[],warnings:['尚未读取到拼多多真实规格选项。请在商品页打开弹层。']}}];
+    if(func===inspectPddPageSkuState)return [{result:{goods_id:id,variant_groups:[{name:'容量',values:[{label:'500ml'}]}],sku_rows:1}}];
+    throw Error('Unexpected function');
+  }};
+  const result=await collectWithSkuFallback(12,scripting);
+  assert.equal(result.variant_groups[0].name,'容量');
+  assert.equal(result.variant_groups[0].values[0].label,'500ml');
+  assert.equal(result.warnings.some(w=>w.includes('尚未读取到拼多多')),false);
+  assert.ok(result.warnings.some(w=>w.includes('真实 SKU 列表')));
+  assert.deepEqual(calls.map(x=>x.world),['ISOLATED','MAIN']);
+});
+test('dual-world collector never attaches SKU snapshot from another product and survives inaccessible MAIN world',async()=>{
+  const source={url:productUrl,title:'测试酒壶',images:[],warnings:['尚未读取到拼多多真实规格选项。']};
+  const script={executeScript:async({world})=>[{result:world==='MAIN'?{goods_id:'888888',variant_groups:[{name:'颜色',values:[{label:'假颜色'}]}]}:structuredClone(source)}]};
+  const res=await collectWithSkuFallback(1,script);
+  assert.equal(res.variant_groups,undefined);
+  const script2={executeScript:async({world})=>{
+    if(world==='MAIN')throw new Error('Page state inaccessible');
+    return [{result:structuredClone(source)}];
+  }};
+  assert.equal((await collectWithSkuFallback(1,script2)).variant_groups,undefined);
+});
+
+test('recapture of goods1 SKU adds actual groups to the existing product, preserving its number',async t=>{
+  const directory=await mkdtemp(path.join(os.tmpdir(),'bridge-goods1-sku-'));
+  t.after(()=>rm(directory,{recursive:true,force:true}));
+  const app=await createApp({directory,port:0});await app.listen();t.after(()=>app.close());
+  const base=`http://127.0.0.1:${app.port}`,token=(await(await fetch(base+'/api/state')).json()).csrfToken;
+  async function capture(source){
+    const r=await fetch(base+'/api/capture',{method:'POST',headers:{'Content-Type':'application/json','X-App-Token':token},body:JSON.stringify(source)});
+    const body=await r.json();
+    assert.equal(r.status,200,JSON.stringify(body));
+    return body;
+  }
+  const oldSource={url:productUrl,title:'酒壶 来源示例',images:['https://img.pddpic.com/hero.jpg'],price:'12.8',specs:[]};
+  const before=(await capture(oldSource)).product;
+  const groups=[{name:'容量',values:[{label:'250ml'},{label:'500ml'}]}];
+  const after=(await capture({...oldSource,variant_groups:groups})).product;
+  assert.equal(after.id,before.id);
+  assert.equal(after.productNo,before.productNo);
+  assert.equal(after.productNo,1);
+  assert.equal(after.source.variant_groups[0].values.length,2);
+  assert.notEqual(after.sourceHash,before.sourceHash);
+  assert.equal(app.store.state.products.length,1);
+  assert.equal((await capture({...oldSource,variant_groups:groups})).duplicate,true);
+});
+
+test('page-local SKU button remains on product page and messages background without popup focus',t=>{
+  const orig={location:globalThis.location,document:globalThis.document,chrome:globalThis.chrome};
+  t.after(()=>Object.assign(globalThis,orig));
+  globalThis.location={href:productUrl};
+  const nodes=[];
+  const createElement=tag=>({
+    tag,style:{},children:[],listeners:{},attached:false,
+    addEventListener(name,fn){this.listeners[name]=fn;},
+    setAttribute(name,value){this[name]=value;},
+    append(...children){this.children.push(...children);},
+    remove(){this.attached=false;nodes.splice(nodes.indexOf(this),1);}
+  });
+  globalThis.document={
+    createElement,
+    getElementById(id){return nodes.find(n=>n.id===id)||null;},
+    documentElement:{append(node){node.attached=true;nodes.push(node);}}
+  };
+  const messages=[];
+  globalThis.chrome={runtime:{lastError:null,sendMessage(msg,callback){messages.push(msg);callback({ok:true,message:'已同步到商品 #0009'});}}};
+  const result=installInPageSkuButton();
+  assert.equal(result.installed,true);
+  const wrapper=nodes[0];
+  const [button,message,close]=wrapper.children;
+  assert.equal(button.textContent,'采集当前规格 → 商品桥');
+  button.listeners.click();
+  assert.deepEqual(messages,[{type:'capture-pdd-sku-from-page'}]);
+  assert.equal(button.disabled,false);
+  assert.match(message.textContent,/商品 #0009/);
+  assert.equal(installInPageSkuButton().already,true);
+  assert.equal(nodes.length,1);
+  close.listeners.click();
+  assert.equal(nodes.length,0);
+});
+test('page capture button cannot be installed on other sites',t=>{
+  const old=globalThis.location;
+  t.after(()=>{globalThis.location=old;});
+  globalThis.location={href:'https://example.com/goods1.html?goods_id=123'};
+  assert.throws(installInPageSkuButton,/拼多多商品详情页/);
+});

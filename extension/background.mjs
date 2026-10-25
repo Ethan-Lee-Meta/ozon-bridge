@@ -1,4 +1,4 @@
-import { collectProductPage } from './collector.mjs';
+import { collectWithSkuFallback } from './collect-flow.mjs';
 
 const ORIGIN = 'http://127.0.0.1:47831';
 let claiming = false;
@@ -48,8 +48,7 @@ async function capture(tabId) {
       for (let i=0;i<14;i++) { window.scrollTo(0, Math.min(document.documentElement.scrollHeight, (i+1)*innerHeight)); await new Promise(resolve=>setTimeout(resolve,180)); }
       window.scrollTo(0,old);
     } });
-    const output = await chrome.scripting.executeScript({ target: { tabId }, func: collectProductPage });
-    const source = output[0]?.result;
+    const source = await collectWithSkuFallback(tabId);
     if (!source?.title || !source.images?.length) throw new Error('页面图片/标题未加载完整，请完成登录或规格选择，再点击插件采集。');
     const page = await chrome.tabs.get(tabId);
     await request(`/api/extension/capture/${job.id}`, { lease: job.lease, source, navigation: {requested_url:job.url,page_url:page.url} });
@@ -60,6 +59,23 @@ async function capture(tabId) {
     await request(`/api/extension/capture/${job.id}`, { lease: job.lease, message: `请在商品页完成登录/验证，展开详情并核对规格，再点击插件「采集当前商品页」和「发送」。${String(error.message).slice(0,180)}` }).catch(()=>{});
   } finally { inFlight.delete(tabId); }
 }
+async function captureSkusFromCurrentTab(tabId) {
+  const source=await collectWithSkuFallback(tabId);
+  if(!source.variant_groups?.length)return {ok:false,error:'未发现真实规格选项。请在商品页面展开颜色/尺寸/套餐弹层，再直接点击网页中的绿色采集按钮；如果仍失败，请截取弹层图片用于适配。'};
+  await chrome.storage.local.set({draft:source});
+  const {pairToken}=await chrome.storage.local.get('pairToken');
+  if(!pairToken)return {ok:true,message:`已读出 ${source.variant_groups.length} 组规格并保存在插件中，但未设置工作台配对码。打开插件保存配对码后点击“发送到本机工作台”。`};
+  if(!source.images?.length)return {ok:true,message:`已读取 ${source.variant_groups.length} 组真实规格并保存到插件，但当前页缺少商品主图。请打开插件检查资料，再发送到工作台，避免覆盖原商品图片。`};
+  const key=`capture-${tabId}`,job=(await chrome.storage.local.get(key))[key];
+  const tab=await chrome.tabs.get(tabId);
+  const result=job
+    ? await request(`/api/extension/capture/${job.id}`,{lease:job.lease,source,navigation:{requested_url:job.url,page_url:tab.url}})
+    : await request('/api/capture',source);
+  if(job)await chrome.storage.local.remove(key);
+  const number=result?.product?.productNo;
+  return {ok:true,message:`成功读取 ${source.variant_groups.length} 组真实规格，已同步到商品桥${number?`商品 #${String(number).padStart(4,'0')}`:''}。请回到工作台点击“选择多个销售规格”。`};
+}
+
 chrome.tabs.onUpdated.addListener((tabId, change) => { if (change.status === 'complete') capture(tabId).catch(()=>{}); });
 chrome.tabs.onRemoved.addListener(tabId => { chrome.storage.local.remove(`capture-${tabId}`).catch(()=>{}); });
 chrome.alarms.onAlarm.addListener(alarm=>{if(alarm.name==='product-bridge-poll')claim();});
@@ -68,5 +84,11 @@ chrome.runtime.onStartup.addListener(()=>{chrome.alarms.create('product-bridge-p
 chrome.storage.onChanged.addListener(changes=>{if(changes.pairToken)claim();});
 chrome.runtime.onMessage.addListener((message,_sender,respond)=>{
   if(message?.type==='check-capture-jobs'){claim().then(respond, error=>respond({ok:false,status:'error',error:String(error?.message||error)}));return true;}
+  if(message?.type==='capture-pdd-sku-from-page'){
+    const tabId=_sender?.tab?.id;
+    if(!Number.isSafeInteger(tabId)){respond({ok:false,error:'请在拼多多商品页内点击采集按钮。'});return;}
+    captureSkusFromCurrentTab(tabId).then(respond,error=>respond({ok:false,error:'同步工作台失败：'+String(error?.message||error).slice(0,260)}));
+    return true;
+  }
 });
 chrome.alarms.get('product-bridge-poll').then(alarm=>{if(!alarm)chrome.alarms.create('product-bridge-poll',{periodInMinutes:0.5});});
