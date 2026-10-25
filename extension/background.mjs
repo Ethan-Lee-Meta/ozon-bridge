@@ -1,4 +1,4 @@
-import { collectProductPage } from './collector.mjs';
+import { collectWithSkuFallback } from './collect-flow.mjs';
 
 const ORIGIN = 'http://127.0.0.1:47831';
 let claiming = false;
