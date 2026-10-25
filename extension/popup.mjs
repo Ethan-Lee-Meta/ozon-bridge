@@ -1,4 +1,5 @@
-import { collectProductPage } from './collector.mjs';
+import { collectWithSkuFallback } from './collect-flow.mjs';
+import { installInPageSkuButton } from './page-button.mjs';
 
 const $ = id => document.getElementById(id);
 let source = null;
