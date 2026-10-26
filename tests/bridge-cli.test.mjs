@@ -36,3 +36,12 @@ test('CLI 发布预检失败不提交，提交网络结果不确定不重试且�
   const mock = mocked(route => { if (route === '/api/state') return state; if (route === '/api/ozon/validate') return { results: [{ valid: true }], validationToken: 'fresh' }; submits++; throw new Error('network'); });
   await assert.rejects(runBridgeCli(['publish','--id','product-01','--confirm','PUBLISH'], { ...mock, output(){} }), /不要重试/); assert.equal(submits, 1);
 });
+
+
+test('CLI run schedules one server pipeline without publishing',async()=>{
+  const mock=mocked(route=>route==='/api/state'?state:{task:{id:'pipeline-01',status:'running'}}),out=[];
+  await runBridgeCli(['run','--id','product-01'],{...mock,output:value=>out.push(value)});
+  assert.deepEqual(mock.calls.map(x=>x.route),['/api/state','/api/products/product-01/pipeline']);
+  assert.equal(out[0].task_id,'pipeline-01');
+  assert.equal(mock.calls.some(x=>x.route.includes('ozon/submit')),false);
+});

@@ -56,7 +56,11 @@ export function renderVariantPicker(product, selected = {}) {
   return `<div class="wb-sku-picker"><p class="wb-sku-desc">只要像在拼多多下单一样选择要销售的规格。页面展示价：${esc(product.source.price||'未记录')}（不是该 SKU 的已确认采购价）；不在这里下单。Codex 将接管俄语转换、类目与定价核实、图片流程。</p>${options}<p class="wb-sku-footnote">这里只记录选择意向，尚不能证明组合有库存或能按页面最低价购买；平台的真实报价与供货条件仍需核验。</p><button type="button" class="button primary" data-wf-action="variant-save" data-id="${esc(product.id)}" ${complete?'':'disabled'}>确认规格并交给 Codex 自动处理</button></div>`;
 }
 const ozonAxisLabels={volume:'容量',color:'颜色',size:'尺寸',weight:'净含量/重量',quantity:'包装数量',scent:'香型',diameter:'直径',memory:'存储容量',cover:'装帧',pattern:'图案',model:'型号',custom:'自定义'};
-export function combinationsOf(selected,groups,max=20) {
+export function combinationsOf(selected,groups,max=20,verified=[]) {
+  if(verified.length){
+    const rows=verified.filter(row=>groups.every(group=>(selected[group.name]||[]).includes(row.selection.find(s=>s.name===group.name)?.value))).map(row=>row.selection);
+    return rows.length>max?null:rows;
+  }
   let combinations=[[]];
   for(const group of groups){
     const values=(selected[group.name]||[]).filter(v=>group.values.some(o=>o.label===v));
@@ -76,7 +80,7 @@ function suggestedValue(combination,axis) {
 export function renderMultiVariantPicker(product,{selected={},axis='volume',axisLabel='',attributeId=null,values={},included=[],notes='',recommendation=null}={}){
   const groups=product.source?.variant_groups||[];
   if(!groups.length)return renderVariantPicker(product);
-  const combos=combinationsOf(selected,groups);
+  const combos=combinationsOf(selected,groups,20,product.source?.sku_combinations||[]);
   const label=axisLabel||ozonAxisLabels[axis]||'自定义';
   const live=recommendation?.evidence==='live';
   const candidates=recommendation?.candidates||[];
@@ -91,7 +95,7 @@ export function renderMultiVariantPicker(product,{selected={},axis='volume',axis
     const checked=(selected[group.name]||[]).includes(option.label);
     return `<button type="button" class="wb-sku-option${checked?' selected':''}" data-wf-action="variant-multi-choice" data-id="${esc(product.id)}" data-group-index="${index}" data-option-label="${esc(option.label)}" aria-pressed="${checked}">${option.image?`<img src="${esc(imageUrl(option.image))}" alt="" loading="lazy" referrerpolicy="no-referrer">`:''}<span>${esc(option.label)}</span></button>`;
   }).join('')}</div></fieldset>`).join('');
-  const chosen=combos===null?'<p class="wb-sku-error">候选组合超过20个。请减少勾选的规格；不会自动创建未核实的组合。</p>':!combos?.length?'<p>请先从上方选择一个或多个进货规格。</p>':`<div class="wb-sku-combos"><p class="wb-sku-footnote">下面每行是一个独立采购 SKU。多分组组合不会默认全部勾选，请确认真实可售的组合。Ozon 显示值可以自己改。</p>${combos.map((selection,index)=>{
+  const chosen=combos===null?'<p class="wb-sku-error">候选组合超过20个。请减少勾选的规格；不会自动创建未核实的组合。</p>':!combos?.length?'<p>请先从上方选择一个或多个进货规格。</p>':`<div class="wb-sku-combos"><p class="wb-sku-footnote">下面每行是一个独立采购 SKU。${product.source?.sku_combinations?.length?'仅显示采集到的真实 SKU 行；原始报价和库存仍需核实。':'只有规格选项没有真实 SKU 行，请逐项确认组合真实存在。'}Ozon 显示值可以自己改。</p>${combos.map((selection,index)=>{
     const key=JSON.stringify(selection);
     const checked=included.includes(key)||(groups.length===1&&!Object.hasOwn(values,key)&&included.length===0);
     const value=values[key]??suggestedValue(selection,axis);
@@ -323,7 +327,7 @@ export function installWorkbench({api,refresh,getState,getWorkflow,toast,copy,pu
         if(!product||choosingVariant!==id)throw new Error('销售规格选择已过期，请重新打开。');
         const holder=document.querySelector('#wb-dialog .wb-sku-picker');
         const groups=product.source.variant_groups||[];
-        const combos=combinationsOf(multiVariantState.selected,groups);
+        const combos=combinationsOf(multiVariantState.selected,groups,20,product.source?.sku_combinations||[]);
         if(!combos?.length)throw new Error('请至少勾选一个有效进货组合，最多20个。');
         const axis=holder.querySelector('[data-wf-rule-axis]')?.value||multiVariantState.axis;
         const axis_label=holder.querySelector('[data-wf-axis-label]')?.value.trim();
@@ -340,7 +344,7 @@ export function installWorkbench({api,refresh,getState,getWorkflow,toast,copy,pu
         if(created.length&&getWorkflow().capabilities?.codex?.available){
           let started=0,failed=0;
           for(const child of created){
-            try{await api(`/api/products/${encodeURIComponent(child.id)}/codex`,{mode:'automatic',ui_check:true});started++;}
+            try{await api(`/api/products/${encodeURIComponent(child.id)}/pipeline`,{ui_check:true});started++;}
             catch{failed++;}
           }
           await refresh();
@@ -371,7 +375,7 @@ export function installWorkbench({api,refresh,getState,getWorkflow,toast,copy,pu
         await refresh();
         if(getWorkflow().capabilities?.codex?.available){
           try{
-            await api(`/api/products/${encodeURIComponent(id)}/codex`,{mode:'automatic',ui_check:true});
+            await api(`/api/products/${encodeURIComponent(id)}/pipeline`,{ui_check:true});
             await refresh();toast('已保存规格并开始 Codex 自动转换；其他信息将自动核对，无法证实的继续标记待补。','success');
           }catch(error){toast('规格已保存，但自动转换未启动：'+error.message+'。可从商品卡片重新启动自动转换。','error');}
         }else{

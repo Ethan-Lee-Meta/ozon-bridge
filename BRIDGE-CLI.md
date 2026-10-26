@@ -56,3 +56,10 @@ node scripts/bridge-cli.mjs refresh-job --job JOB_ID
 发布命令每次重新预检，只有 `--confirm PUBLISH` 才进行一次实际提交，不自动重试。超时、unknown 或已有任务时先核对任务和卖家后台。Ozon 接收 task_id 不代表审核或可售完成；库存与履约仓库还需依实际结果核对。已发布商品不能借重新导入结果而重复发布。
 
 CLI 仅连接 `http://127.0.0.1:47831`，自行在进程内使用本机 CSRF token；不会输出 API Key、配对码或 token。API Key 由用户在本机网页填写，仅保存在服务内存中。`help` 可查看全部命令。
+
+
+## 一次调用启动准备与转换（不自动发布）
+
+`node scripts/bridge-cli.mjs run --id PRODUCT_ID` 会启动一个本机 pipeline 任务，执行：整理原图和 OCR → Codex 内容转换 → 严格验证并导入。命令立即返回任务 ID，不代表已经完成；AI 继续用 `workflow` 查看任务完成、失败或待补状态。缺图会保留明确的问题并停止，OCR 识别不全时由 Codex 逐图复查。
+
+该命令不会自动向 Ozon 发布、更新库存或绕过无品牌与图文审核。未配置图片托管时，最终图片仍需要托管并重新审核，发布须另行确认。

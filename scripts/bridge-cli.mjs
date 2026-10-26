@@ -14,6 +14,7 @@ node scripts/bridge-cli.mjs prepare --id PRODUCT_ID
 node scripts/bridge-cli.mjs ocr --id PRODUCT_ID
 node scripts/bridge-cli.mjs handoff --id PRODUCT_ID
 node scripts/bridge-cli.mjs convert --id PRODUCT_ID
+node scripts/bridge-cli.mjs run --id PRODUCT_ID
 node scripts/bridge-cli.mjs prompt --file prompt-improvement.json
 node scripts/bridge-cli.mjs host-images --id PRODUCT_ID
 node scripts/bridge-cli.mjs media-config --file media-config.json
@@ -97,6 +98,7 @@ export async function runBridgeCli(argv, { fetchImpl = globalThis.fetch, output 
     case 'capture-link': if (!options.url) throw new Error('需要 --url 拼多多商品详情链接。'); else output(await request('/api/capture-jobs', {method:'POST',body:{url:options.url}})); break;
     case 'prepare': case 'ocr': case 'host-images': output(await request(`/api/products/${id()}/${command}`,{method:'POST',body:{}})); break;
     case 'handoff': case 'convert': output(await request(`/api/products/${id()}/codex`,{method:'POST',body:{mode:command==='convert'?'automatic':'manual',ui_check:true}})); break;
+    case 'run': { const result=await request(`/api/products/${id()}/pipeline`,{method:'POST',body:{ui_check:true}});output({task_id:result.task?.id,status:result.task?.status,note:'已启动资料准备→Codex 转换→自动导入；用 workflow 查询进度。不会自动托管图片或发布。'});break; }
     case 'prompt': output(await request('/api/prompts',{method:'POST',body:await fromFile()})); break;
     case 'publication-status': output(await request(`/api/products/${id()}/publication-status`,{method:'POST',body:{}})); break;
     case 'media-config': output(await request('/api/media-config',{method:'POST',body:await fromFile()})); break;

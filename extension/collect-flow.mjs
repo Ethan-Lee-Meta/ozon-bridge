@@ -16,6 +16,7 @@ export async function collectWithSkuFallback(tabId,scripting=chrome.scripting) {
   const expected=new URL(result.url).searchParams.get('goods_id');
   if(snapshot?.goods_id===expected&&Array.isArray(snapshot.variant_groups)&&snapshot.variant_groups.length) {
     result.variant_groups=snapshot.variant_groups;
+    if(Array.isArray(snapshot.sku_combinations)&&snapshot.sku_combinations.length)result.sku_combinations=snapshot.sku_combinations;
     result.warnings=(result.warnings||[]).filter(w=>!w.includes('尚未读取到拼多多真实规格选项'));
     result.warnings.push(snapshot.sku_rows
       ? `已从当前商品真实 SKU 列表提取 ${snapshot.variant_groups.length} 组规格（${snapshot.sku_rows} 条组合）。每款实时售价及库存仍需核实。`
