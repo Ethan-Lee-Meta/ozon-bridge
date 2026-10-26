@@ -95,3 +95,12 @@ main{margin-left:220px}.topbar{background:#f4f3ed;border-bottom:1px solid #e3e5d
 .wb-edit-canvas canvas{display:block;margin:auto;max-width:100%;height:auto;touch-action:none;cursor:crosshair}
 .wb-edit-actions{display:flex;flex-wrap:wrap;gap:9px;margin-top:12px}
 .wb-edit-status{font-size:12px;color:#516c59;line-height:1.7}
+
+/* OCR-assisted image editor: boxes are selectable suggestions, never automatic edits. */
+.wb-ocr-regions{margin:14px 0;padding:12px 14px;border:1px solid #dce5d7;border-radius:8px;background:#f8faf6}
+.wb-ocr-regions[hidden]{display:none}
+.wb-ocr-regions p{font-size:12px;color:#5e6f59;margin:0 0 9px}
+.wb-ocr-list{display:flex;flex-wrap:wrap;gap:7px;max-height:180px;overflow:auto;margin-bottom:12px}
+.wb-ocr-option{padding:7px 10px;background:#fff;border:1px solid #cadbc7;border-radius:6px;color:#3d603e;cursor:pointer;font-size:12px;max-width:100%;overflow-wrap:anywhere;text-align:left}
+.wb-ocr-option:hover,.wb-ocr-option:focus-visible{border-color:#417b4d;outline-color:#417b4d}
+.wb-ocr-regions button:disabled{opacity:0.5;cursor:not-allowed}
