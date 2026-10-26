@@ -177,3 +177,27 @@ test('CLI image-edit safely imports locally generated image data without printin
  assert.equal(out[0].publish_ready,false);
  assert.equal(JSON.stringify(out).includes(encoded),false);
 });
+
+
+test('two-product acceptance reads real local records and cached material manifests without POST or leaking tokens',async()=>{
+ const nine={id:'pdd-9',productNo:9,sourceHash:'a'.repeat(64),
+   source:{title:'原商品',url:'https://mobile.yangkeduo.com/goods1.html?goods_id=853664129919',
+     capturedAt:'2026-10-26',variant_groups:[],images:[]}};
+ const flask={id:'pdd-flask',productNo:24,sourceHash:'b'.repeat(64),
+   source:{title:'金属酒壶',url:'https://mobile.yangkeduo.com/goods1.html?goods_id=123456789'}};
+ const scoped={...state,products:[nine,flask]},seen=[],mock=mocked(route=>{
+   if(route==='/api/state')return scoped;
+   return {source_hash:route.includes('pdd-9')?'a'.repeat(64):'b'.repeat(64),images:[],
+     manifest:{images:[],missing:[],complete:false},image_text:{records:[]}};
+ });
+ await runBridgeCli(['acceptance'],{...mock,output:x=>seen.push(x)});
+ assert.deepEqual(mock.calls.map(x=>x.route),[
+   '/api/state','/api/products/pdd-9/materials','/api/products/pdd-flask/materials'
+ ]);
+ assert.equal(mock.calls.every(x=>x.method==='GET'),true);
+ assert.equal(seen[0].targets.length,2);
+ assert.equal(seen[0].overall,'blocked');
+ assert.equal(JSON.stringify(seen[0]).includes(state.settings.apiKey),false);
+ assert.equal(JSON.stringify(seen[0]).includes(state.settings.pairToken),false);
+ assert.equal(JSON.stringify(seen[0]).includes(state.csrfToken),false);
+});
