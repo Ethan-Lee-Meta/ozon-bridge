@@ -104,3 +104,17 @@ main{margin-left:220px}.topbar{background:#f4f3ed;border-bottom:1px solid #e3e5d
 .wb-ocr-option{padding:7px 10px;background:#fff;border:1px solid #cadbc7;border-radius:6px;color:#3d603e;cursor:pointer;font-size:12px;max-width:100%;overflow-wrap:anywhere;text-align:left}
 .wb-ocr-option:hover,.wb-ocr-option:focus-visible{border-color:#417b4d;outline-color:#417b4d}
 .wb-ocr-regions button:disabled{opacity:0.5;cursor:not-allowed}
+
+
+/* Reviewed offline OCR-to-Russian batch preview: no edits until explicit staging. */
+.wb-batch-region-review{border:1px solid #dce5d7;background:#f7faf6;border-radius:9px;padding:14px;margin:14px 0}
+.wb-batch-region-review[hidden]{display:none}
+.wb-batch-region-list{display:grid;gap:10px;max-height:300px;overflow-y:auto;margin:12px 0}
+.wb-batch-region{display:grid;grid-template-columns:minmax(150px,1fr) minmax(115px,150px) minmax(160px,1fr);gap:7px 11px;padding:12px;border:1px solid #e0e7dc;border-radius:8px;background:white;align-items:center}
+.wb-batch-region-source{grid-column:1/-1;display:flex!important;gap:9px;align-items:center;line-height:1.5;overflow-wrap:anywhere;font-size:12px!important}
+.wb-batch-region-source input{flex:0 0 auto;width:16px!important;height:16px;margin:0!important}
+.wb-batch-reason{grid-column:1/-1;font-size:11px!important;line-height:1.5!important;color:#6f775f!important;margin:0!important}
+.wb-batch-region select,.wb-batch-region>input{min-width:0;width:100%;margin:0!important;box-sizing:border-box;padding:8px;border:1px solid #cad7c5;border-radius:5px}
+.wb-batch-region select{grid-column:2}
+.wb-batch-region>input{grid-column:3}
+@media(max-width:750px){.wb-batch-region{grid-template-columns:1fr 1fr}.wb-batch-region select{grid-column:1}.wb-batch-region>input{grid-column:2}}
