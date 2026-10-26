@@ -447,3 +447,25 @@ test('browser PNG edit saves new current-SKU asset, retains supplier bytes, and 
   const bad=await f.request('/api/products/'+p.id+'/image-edit',{...payload,revision:after.revision,source_sha256:'f'.repeat(64)});
   assert.equal(bad.status,409,'foreign image bytes are not current-SKU edit inputs');
 });
+
+
+test('local OCR text rectangles survive image-text storage and materials API for exactly this SKU',async t=>{
+  const region={text:'规格 500 ml',x:0.18,y:0.32,width:0.44,height:0.08,confidence:0.94};
+  const f=await fixture(t,{ocrOptions:{capability:{available:true,engine:'test'},runner:async()=>({
+    text:'规格 500 ml',regions:[region],languages:['zh-Hans','en']
+  })}});
+  const p=await f.capture();
+  const task=await f.request('/api/products/'+p.id+'/prepare',{});
+  assert.equal(task.status,200);
+  await f.app.workflow.waitForIdle();
+  const current=f.app.store.snapshot().products[0];
+  assert.deepEqual(current.imageText.records[0].text_regions,[region]);
+  assert.equal(current.imageText.records[0].image_sha256,sha);
+  const materials=await f.request('/api/products/'+p.id+'/materials');
+  assert.equal(materials.status,200);
+  assert.equal(materials.data.source_hash,current.sourceHash);
+  assert.deepEqual(materials.data.image_text.records[0].text_regions,[region]);
+  const other=await f.request('/api/products/'+p.id+'/image-work-plan');
+  assert.equal(other.status,200);
+  assert.equal(other.data.publish_ready,false,'OCR rectangles do not automatically approve images');
+});
