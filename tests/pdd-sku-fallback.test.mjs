@@ -33,8 +33,13 @@ test('PDD goods1 SKU parser uses true SKU rows, not guessed text or checkout inf
   assert.equal(result.sku_rows,2);
   assert.equal(result.goods_id,id);
   assert.ok(!JSON.stringify(result).includes('secret'));
-  assert.ok(!JSON.stringify(result).includes('price'));
-  assert.ok(!JSON.stringify(result).includes('sku_id'));
+  assert.equal(result.sku_combinations.length,2);
+  assert.deepEqual(result.sku_combinations[0],{
+    selection:[{name:'容量',value:'250ml'},{name:'颜色',value:'银色'}],
+    source_sku_id:'1',price_evidence:{field:'group_price',raw:'2990'},stock_evidence:{field:'quantity',raw:30}
+  });
+  assert.equal(result.sku_combinations[1].source_sku_id,'2');
+  assert.ok(!JSON.stringify(result).includes('privateToken'));
 });
 test('PDD SKU parser can read documented properties_name / props_names combinations',t=>{
   const rawData={store:{initDataObj:{goods:{goodsId:id,sku_list:[
@@ -43,6 +48,7 @@ test('PDD SKU parser can read documented properties_name / props_names combinati
   ]}}}};
   const result=withMainState(t,rawData,inspectPddPageSkuState);
   assert.deepEqual(result.variant_groups,[{name:'颜色',values:[{label:'黑色'},{label:'白色'}]},{name:'尺码',values:[{label:'M'},{label:'L'}]}]);
+  assert.deepEqual(result.sku_combinations.map(row=>row.selection.map(x=>x.value)),[['黑色','M'],['白色','L']]);
 });
 test('SKU fallback rejects mismatched product ID and other domains / login pages',t=>{
   const rawData={store:{initDataObj:{goods:{goods_id:'999999',sku:[{specs:[{spec_key:'颜色',spec_value:'黑色'}]}]}}}};
