@@ -84,8 +84,8 @@ export async function mountImageEditor(element,{src,sourceSha,sourceHash,revisio
       button.textContent='区域 '+(index+1)+'：'+region.text.slice(0,80);
       button.addEventListener('click',()=>{
         highlighted=region;apply.disabled=false;
-        status.textContent='已定位建议框；请看图确认位置，填好俄语后再使用文字框。';
         redraw();
+        status.textContent='已定位建议框；请看图确认位置，填好俄语后再使用文字框。';
       });
       regionList.append(button);
     }
