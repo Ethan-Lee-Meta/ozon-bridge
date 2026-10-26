@@ -8,6 +8,7 @@ import { normalizeSource, sourceHash } from './lib/capture.mjs';
 import { InputError, VERSION, envelope, selectProducts, checkDraftShape, conversionSchema, sourceSchema, sourceTemplate, blankDraft, validateSchema } from './lib/formats.mjs';
 import { parseImageEditRequest, inspectEditedPng } from './lib/image-edit.mjs';
 import { validateAiEditSelection, requestImageEdit, IMAGE_MODEL } from './lib/ai-image-edit.mjs';
+import { sourceImageDimensions } from './lib/image-dimensions.mjs';
 import { createBatch, readBatchFile } from './lib/handoff.mjs';
 import { downloadImages } from './lib/images.mjs';
 import * as ozon from './lib/ozon.mjs';
@@ -457,11 +458,9 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
         const asset=bundle.jsonPackage.images.find(image=>image.sha256===selected.source_sha256);
         const file=asset&&bundle.files.find(item=>item.name===asset.filename);
         if(!asset||!file)throw new InputError('原图备份已损坏或不存在，未调用付费图片服务。',409);
-        if(asset.media_type==='image/png'){
-          const dimensions=inspectEditedPng(file.bytes);
-          if(dimensions.width!==selected.mask_dimensions.width||dimensions.height!==selected.mask_dimensions.height)
-            throw new InputError('AI 修复遮罩和核验的 PNG 原图尺寸不一致，未调用付费服务。');
-        }
+        const dimensions=sourceImageDimensions(file.bytes,asset.media_type);
+        if(dimensions.width!==selected.mask_dimensions.width||dimensions.height!==selected.mask_dimensions.height)
+          throw new InputError('AI 修复遮罩和核验的原图尺寸不一致，未调用付费服务。');
         const identifier=createHash('sha256').update(JSON.stringify({id,source_hash:original.sourceHash,
           revision:original.revision,sha:selected.source_sha256,operations:selected.operations,
           mask_digest:createHash('sha256').update(selected.mask).digest('hex')})).digest('hex');
