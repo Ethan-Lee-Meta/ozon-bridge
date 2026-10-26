@@ -160,3 +160,35 @@ test('Windows migrated image manifests resolve only this product suffix and stil
   await writeFile(manifest,JSON.stringify({product_id:p.id,files:[{source:p.source.images[0],path:old,sha256:'f'.repeat(64)}]}));
   const bad=await buildSourceBundle(p,{directory});assert.equal(bad.manifest.image_count,0);assert.match(bad.manifest.missing[0].reason,/SHA-256/);
 });
+
+
+test('selected SKU bundle excludes other SKU imagery but retains provenance and all shared candidates',async t=>{
+  const {directory,p,folder}=await sourceFixture(t);
+  const common='https://img.pddpic.com/common.png',own='https://img.pddpic.com/250.png',other='https://img.pddpic.com/500.png';
+  p.source=normalizeSource({...p.source,
+    images:[own,other,common],
+    variant_groups:[{name:'容量',values:[{label:'250ml'},{label:'500ml'}]}],
+    sku_combinations:[
+      {source_sku_id:'111',selection:[{name:'容量',value:'250ml'}],image:own},
+      {source_sku_id:'222',selection:[{name:'容量',value:'500ml'}],image:other}
+    ],
+    selected_variant:[{name:'容量',value:'250ml'}]
+  });
+  p.sourceHash=sourceHash(p.source);
+  const files=[];
+  for(const [index,url] of p.source.images.entries()){
+    const filename=path.join(folder,'sku-'+index+'.png');
+    await writeFile(filename,png);
+    files.push({source:url,path:filename,sha256:hash(png)});
+  }
+  await writeFile(path.join(folder,'manifest.json'),JSON.stringify({product_id:p.id,files}));
+  const bundle=await buildSourceBundle(p,{directory});
+  assert.equal(bundle.manifest.complete,true);
+  assert.deepEqual(bundle.jsonPackage.images.map(image=>[image.source_url,image.sku_relevance]),[
+    [own,'selected_sku'],[common,'shared_unverified']
+  ]);
+  assert.ok(bundle.manifest.warnings.some(message=>message.includes('排除 1 张')));
+  const original=JSON.parse(bundle.files.find(x=>x.name==='source.json').bytes.toString());
+  assert.deepEqual(original.products[0].images,[own,other,common]);
+  assert.equal(bundle.jsonPackage.content_markdown.includes('来源 SKU：111'),true);
+});
