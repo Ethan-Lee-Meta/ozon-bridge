@@ -401,3 +401,49 @@ test('configured auto-host runs after conversion and resets visual review; rerun
   assert.equal(modelCalls,1);
   assert.equal(puts,1);
 });
+
+
+test('browser PNG edit saves new current-SKU asset, retains supplier bytes, and invalidates old review',async t=>{
+  const f=await fixture(t),p=await f.capture();
+  const prep=await f.request('/api/products/'+p.id+'/prepare',{});
+  assert.equal(prep.status,200);await f.app.workflow.waitForIdle();
+  const draft={...blankDraft(p.id),name:'Товар',description:'Описание'};
+  const patch=await fetch(f.base+'/api/products/'+p.id,{method:'PATCH',
+    headers:{'Content-Type':'application/json','X-App-Token':f.session.csrfToken},
+    body:JSON.stringify({draft})});
+  assert.equal(patch.status,200,await patch.text());
+  const current=f.app.store.snapshot().products[0];
+  const materials=await f.request('/api/products/'+p.id+'/materials');
+  const chosen=materials.data.images.find(image=>image.origin==='source'&&image.status==='cached');
+  assert.ok(chosen?.sha256);
+  const editedPng=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9oAGpD8AAAAASUVORK5CYII=','base64');
+  const payload={source_hash:current.sourceHash,source_sha256:chosen.sha256,revision:current.revision,
+    operations:[{kind:'cover',x:0.1,y:0.1,width:0.3,height:0.2,color:'#ffffff'}],
+    content_base64:editedPng.toString('base64')};
+  const result=await f.request('/api/products/'+p.id+'/image-edit',payload);
+  assert.equal(result.status,200,JSON.stringify(result.data));
+  const digest=createHash('sha256').update(editedPng).digest('hex');
+  assert.equal(result.data.sha256,digest);
+  assert.equal(result.data.review_required,true);
+  assert.equal(result.data.publish_ready,false);
+  assert.equal(result.data.asset_count,1);
+  const after=f.app.store.snapshot().products[0];
+  assert.equal(after.contentReview,null);
+  assert.deepEqual(after.draft.images,[]);
+  assert.ok(after.draft.missing_fields.includes('converted_images_public_urls'));
+  assert.equal(after.convertedImages[0].sha256,digest);
+  assert.equal(after.imageEditHistory[0].source_sha256,chosen.sha256);
+  assert.equal(after.imageEditHistory[0].output_sha256,digest);
+  assert.equal(after.imageEditHistory[0].operations.length,1);
+  assert.equal(after.sourceHash,current.sourceHash);
+  assert.equal(f.app.store.state.jobs.length,0);
+  const preview=await fetch(f.base+'/api/products/'+p.id+'/materials-image/'+digest);
+  assert.equal(preview.status,200);
+  assert.deepEqual(Buffer.from(await preview.arrayBuffer()),editedPng);
+  const old=await fetch(f.base+'/api/products/'+p.id+'/materials-image/'+chosen.sha256);
+  assert.deepEqual(Buffer.from(await old.arrayBuffer()),png,'source image must remain intact');
+  const stale=await f.request('/api/products/'+p.id+'/image-edit',payload);
+  assert.equal(stale.status,409,'stale revision prevents overwriting new work');
+  const bad=await f.request('/api/products/'+p.id+'/image-edit',{...payload,revision:after.revision,source_sha256:'f'.repeat(64)});
+  assert.equal(bad.status,409,'foreign image bytes are not current-SKU edit inputs');
+});
