@@ -455,6 +455,7 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
           throw new InputError('该 SKU 有其他任务运行，不能并发 AI 修图。',409);
         const input=await readJson(req,8*1024*1024),bundle=await localBundle(original);
         const selected=validateAiEditSelection(input,original,bundle.jsonPackage.images);
+        const selectedModel=selected.model??imageEditModel,selectedQuality=selected.quality??'medium';
         const asset=bundle.jsonPackage.images.find(image=>image.sha256===selected.source_sha256);
         const file=asset&&bundle.files.find(item=>item.name===asset.filename);
         if(!asset||!file)throw new InputError('原图备份已损坏或不存在，未调用付费图片服务。',409);
@@ -463,7 +464,7 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
           throw new InputError('AI 修复遮罩和核验的原图尺寸不一致，未调用付费服务。');
         for(const [key,item]of aiImagePreviews)if(Date.now()-item.time>20*60000)aiImagePreviews.delete(key);
         const identifier=createHash('sha256').update(JSON.stringify({id,source_hash:original.sourceHash,
-          revision:original.revision,sha:selected.source_sha256,operations:selected.operations,
+          revision:original.revision,sha:selected.source_sha256,model:selectedModel,quality:selectedQuality,operations:selected.operations,
           mask_digest:createHash('sha256').update(selected.mask).digest('hex')})).digest('hex');
         const cutoff=Date.now()-3600000;
         for(const [key,item]of aiImageAttempts)if(item.time<cutoff&&item.status!=='running')aiImageAttempts.delete(key);
@@ -472,7 +473,7 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
           if(prior.status==='done'&&aiImagePreviews.has(prior.previewId)){
             const cached=aiImagePreviews.get(prior.previewId);
             json(res,{preview_id:prior.previewId,sha256:cached.sha256,width:cached.width,height:cached.height,
-              image_base64:cached.bytes.toString('base64'),model:cached.model,reused:true,
+              image_base64:cached.bytes.toString('base64'),model:cached.model,quality:cached.quality,reused:true,
               review_required:true,publish_ready:false});return;
           }
           throw new InputError('本次付费图像请求已发起或结果不确定；为避免重复计费，本机禁止自动重试。',409);
@@ -485,7 +486,7 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
         let result;
         try{
           result=await requestImageEdit({apiKey:imageEditKey,sourceBytes:file.bytes,sourceMediaType:asset.media_type,
-            mask:selected.mask,operations:selected.operations,fetchImpl:aiEditFetch,model:imageEditModel});
+            mask:selected.mask,operations:selected.operations,fetchImpl:aiEditFetch,model:selectedModel,quality:selectedQuality});
         }catch(error){
           aiImageAttempts.set(identifier,{time:Date.now(),productId:id,status:'unknown'});
           throw error;
@@ -494,10 +495,10 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
         aiImagePreviews.set(previewId,{productId:id,sourceHash:original.sourceHash,revision:original.revision,
           sourceSha:selected.source_sha256,maskSha:createHash('sha256').update(selected.mask).digest('hex'),
           bytes:result.bytes,sha256:result.sha256,width:result.width,height:result.height,
-          model:result.model,request_id:result.request_id,operations:selected.operations,time:Date.now()});
+          model:result.model,quality:result.quality,request_id:result.request_id,operations:selected.operations,time:Date.now()});
         aiImageAttempts.set(identifier,{time:Date.now(),productId:id,status:'done',previewId});
         json(res,{preview_id:previewId,sha256:result.sha256,width:result.width,height:result.height,
-          image_base64:result.bytes.toString('base64'),model:result.model,
+          image_base64:result.bytes.toString('base64'),model:result.model,quality:result.quality,
           review_required:true,publish_ready:false,
           note:'这是已计费的 AI 修图预览，但尚未写入商品草稿。AI 可能更改遮罩外内容，请逐张对比原图；只有明确接受后才能保存。'});
         return;
@@ -542,7 +543,7 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
               source_hash:current.sourceHash,source_sha256:candidate.sourceSha,output_sha256:candidate.sha256,
               dimensions:{width:candidate.width,height:candidate.height},
               operations:candidate.operations,edited_at:now(),method:'external_ai_image_edit',
-              model:candidate.model,mask_sha256:candidate.maskSha,provider_request_id:candidate.request_id
+              model:candidate.model,quality:candidate.quality,mask_sha256:candidate.maskSha,provider_request_id:candidate.request_id
             }];
             current.status='converted';current.revision++;current.updatedAt=now();
             return {product_id:id,sha256:candidate.sha256,revision:current.revision,
@@ -908,7 +909,7 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
         })); return;
       }
       if (route === '/api/shutdown' && req.method === 'POST') { await readJson(req); json(res, { stopped: true }); setTimeout(() => server.close(), 100); return; }
-      if (req.method === 'GET' && ['/', '/index.html', '/styles.css', '/app.js', '/workbench.js', '/browser-download.js', '/image-editor.js', '/ocr-russian-suggestions.js', '/local-background-repair.js', '/workbench.css'].includes(route)) {
+      if (req.method === 'GET' && ['/', '/index.html', '/styles.css', '/app.js', '/workbench.js', '/browser-download.js', '/image-editor.js', '/ocr-russian-suggestions.js', '/local-background-repair.js', '/image-routing.js', '/workbench.css'].includes(route)) {
         const file = route === '/' ? 'index.html' : route.slice(1); const type = file.endsWith('.css') ? 'text/css' : file.endsWith('.js') ? 'text/javascript' : 'text/html';
         res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
         res.writeHead(200, { 'Content-Type': `${type}; charset=utf-8`, 'Cache-Control': 'no-store' }); res.end(await readFile(path.join(ROOT, 'public', file))); return;

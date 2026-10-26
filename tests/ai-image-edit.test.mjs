@@ -173,6 +173,50 @@ test('source image dimensions reject mismatched and oversized masks for PNG/JPEG
 });
 
 
+test('cost controls are validated before calling the provider and are sent as real API quality',async()=>{
+ const product={sourceHash:'a'.repeat(64),revision:3};
+ const input={source_hash:product.sourceHash,source_sha256:sha,revision:3,
+   operations:goodOperations,mask_base64:png.toString('base64'),confirm:'PAID_IMAGE_EDIT',
+   model:'gpt-image-2.5-sunburst',quality:'low'};
+ const assets=[{sha256:sha,role:'source'}];
+ const approved=validateAiEditSelection(input,product,assets);
+ assert.equal(approved.model,'gpt-image-2.5-sunburst');
+ assert.equal(approved.quality,'low');
+ assert.throws(()=>validateAiEditSelection({...input,model:'unknown-model'},product,assets),/模型/);
+ assert.throws(()=>validateAiEditSelection({...input,quality:'unlimited'},product,assets),/质量/);
+ let calls=0;
+ const preview=await requestImageEdit({
+   apiKey:'test-key',sourceBytes:png,sourceMediaType:'image/png',
+   mask:approved.mask,operations:approved.operations,model:approved.model,quality:approved.quality,
+   fetchImpl:async(_url,options)=>{
+     calls++;
+     assert.equal(options.body.get('model'),'gpt-image-2.5-sunburst');
+     assert.equal(options.body.get('quality'),'low');
+     return new Response(JSON.stringify({data:[{b64_json:png.toString('base64')}]}),{status:200});
+   }
+ });
+ assert.equal(preview.quality,'low');
+ assert.equal(calls,1);
+});
+test('switching model or quality requires a distinct authorized model request, not a stale cached preview',async t=>{
+ const f=await fixture(t);
+ const run=route=>f.request('/api/products/'+f.id+'/ai-image-preview',route);
+ const fast={...f.payload,model:'gpt-image-2.5-flare',quality:'low'};
+ const careful={...f.payload,model:'gpt-image-2.5-sunburst',quality:'high'};
+ const a=await run(fast);
+ assert.equal(a.status,200,JSON.stringify(a.data));
+ assert.equal(a.data.quality,'low');
+ const b=await run(careful);
+ assert.equal(b.status,200,JSON.stringify(b.data));
+ assert.equal(b.data.quality,'high');
+ assert.equal(f.calls,2,'switching model or output quality is a fresh explicit paid request');
+ assert.notEqual(a.data.preview_id,b.data.preview_id);
+ const repeated=await run(fast);
+ assert.equal(repeated.status,200);
+ assert.equal(repeated.data.reused,true);
+ assert.equal(repeated.data.preview_id,a.data.preview_id);
+ assert.equal(f.calls,2);
+});
 test('unconfigured paid model is visibly disabled and does not request or store images',async t=>{
  const f=await fixture(t,{apiKey:''});
  const status=await f.request('/api/ai-image-status');
