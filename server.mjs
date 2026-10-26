@@ -461,6 +461,7 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
         const dimensions=sourceImageDimensions(file.bytes,asset.media_type);
         if(dimensions.width!==selected.mask_dimensions.width||dimensions.height!==selected.mask_dimensions.height)
           throw new InputError('AI 修复遮罩和核验的原图尺寸不一致，未调用付费服务。');
+        for(const [key,item]of aiImagePreviews)if(Date.now()-item.time>20*60000)aiImagePreviews.delete(key);
         const identifier=createHash('sha256').update(JSON.stringify({id,source_hash:original.sourceHash,
           revision:original.revision,sha:selected.source_sha256,operations:selected.operations,
           mask_digest:createHash('sha256').update(selected.mask).digest('hex')})).digest('hex');
@@ -478,6 +479,8 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
         }
         if([...aiImageAttempts.values()].some(a=>a.productId===id&&a.status==='running'))
           throw new InputError('该 SKU 已有运行中的 AI 修图请求，请勿重复提交。',409);
+        if(aiImagePreviews.size>=10)
+          throw new InputError('本机 AI 图片预览缓存已达到10张，请先完成审核，或在预览过期后重试。',409);
         aiImageAttempts.set(identifier,{time:Date.now(),productId:id,status:'running'});
         let result;
         try{
