@@ -113,3 +113,45 @@ export function inspectPddPageSkuState() {
   for(const row of verified){const key=JSON.stringify(realGroups.map(g=>row.selection.find(s=>s.name===g.name).value));if(!unique.has(key))unique.set(key,{...row,selection:realGroups.map(g=>row.selection.find(s=>s.name===g.name))});}
   return {goods_id:pageId,variant_groups:realGroups,sku_rows:skuRows,...(unique.size?{sku_combinations:[...unique.values()]}:{}),source:'page_state'};
 }
+
+
+// A tiny structural diagnostic for genuinely logged-in PDD pages when a SKU
+// chooser cannot be parsed. It NEVER copies page text, cookies, user info,
+// raw JS state, stock, prices, images, tokens or account identifiers.
+// chrome.scripting.executeScript(MAIN) serializes this function alone.
+export function inspectPddSkuDiagnostic(){
+  const current=new URL(location.href);
+  if(!['yangkeduo.com','pinduoduo.com','pdd.com'].some(d=>current.hostname===d||current.hostname.endsWith('.'+d))||
+      !/\/(?:goods\d*|goods[-_]detail|item|product)(?:\.html?|\/|$)/i.test(current.pathname))
+    return null;
+  const id=current.searchParams.get('goods_id')||current.searchParams.get('goodsId')||'';
+  if(!/^\d{1,30}$/.test(id))return null;
+  const candidates=[
+    ['rawData.store.initDataObj.goods',window.rawData?.store?.initDataObj?.goods],
+    ['rawData.store.initDataObj.goodsInfo',window.rawData?.store?.initDataObj?.goodsInfo],
+    ['initialState.goods',window.__INITIAL_STATE__?.goods],
+    ['nextData.pageProps.goods',window.__NEXT_DATA__?.props?.pageProps?.goods]
+  ];
+  const permittedSkuKeys=['sku','skus','sku_list','skuList'];
+  let productShapes=0,skuLists=0,skuRows=0,specPools=0;
+  for(const [,entry]of candidates){
+    if(!entry||typeof entry!=='object')continue;
+    const identity=entry.goods_id??entry.goodsId??entry.goodsID;
+    if(identity!==undefined&&String(identity)!==id)continue;
+    productShapes++;
+    for(const key of permittedSkuKeys){
+      if(Array.isArray(entry[key])){skuLists++;skuRows+=Math.min(1000,entry[key].length);}
+    }
+    for(const nested of [entry.skuData,entry.skuInfo,entry.sku_info,entry.goodsSku,entry.goods_sku]){
+      if(!nested||typeof nested!=='object')continue;
+      for(const key of permittedSkuKeys){
+        if(Array.isArray(nested[key])){skuLists++;skuRows+=Math.min(1000,nested[key].length);}
+      }
+    }
+    if([entry.sku_spec,entry.skuSpec,entry.sku_specs,entry.skuSpecs].some(Array.isArray))specPools++;
+  }
+  return {goods_id:id,product_candidates:productShapes,
+    sku_arrays:Math.min(skuLists,99),sku_rows:Math.min(skuRows,999),option_pools:Math.min(specPools,99),
+    reason:productShapes===0?'no_supported_product_state':skuRows===0&&specPools===0
+      ?'no_supported_sku_data':'present_but_not_parsed'};
+}
