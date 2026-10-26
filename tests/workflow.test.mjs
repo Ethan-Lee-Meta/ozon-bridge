@@ -416,7 +416,7 @@ test('browser PNG edit saves new current-SKU asset, retains supplier bytes, and 
   const materials=await f.request('/api/products/'+p.id+'/materials');
   const chosen=materials.data.images.find(image=>image.origin==='source'&&image.status==='cached');
   assert.ok(chosen?.sha256);
-  const editedPng=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9oAGpD8AAAAASUVORK5CYII=','base64');
+  const editedPng=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8//8/AwMDEwMDAwMDAwAkBgMB/DXemwAAAABJRU5ErkJggg==','base64');
   const payload={source_hash:current.sourceHash,source_sha256:chosen.sha256,revision:current.revision,
     operations:[{kind:'cover',x:0.1,y:0.1,width:0.3,height:0.2,color:'#ffffff'}],
     content_base64:editedPng.toString('base64')};
