@@ -70,3 +70,28 @@ test('other SKU image in a verified manifest fails separation audit even when ca
  assert.equal(result.targets[0].children[0].checks.find(x=>x.code==='cross_variant_image').status,'failed');
  assert.equal(result.overall,'blocked');
 });
+
+
+test('flask must have distinct numeric capacities, not two different gifts for one capacity',()=>{
+ const nine=source('nine','unrelated');
+ const flask=source('flask','不锈钢酒壶');
+ const c1=chosen('容量/赠品','250ml+送漏斗','child1');
+ const c2=chosen('容量/赠品','500ml+送杯子','child2');
+ c2.source.ozon_variant.value='250 ml';
+ const audit=auditLiveTargets({products:[nine,flask,c1,c2]});
+ assert.equal(audit.targets[1].checks.find(x=>x.code==='flask_capacity_uniqueness').status,'pending');
+});
+test('one identical product cannot be misreported as both #0009 and independent flask',()=>{
+ const nine=source('nine','不锈钢酒壶');
+ const result=auditLiveTargets({products:[nine]});
+ assert.equal(result.targets[0].found,true);
+ assert.equal(result.targets[1].found,false);
+ assert.match(result.targets[1].checks[0].detail,/同一条/);
+});
+test('published draft text policy blockers detect shipping and returns claims from real existing copy',()=>{
+ const nine=source('nine','test',{source:{selected_variant:rows[0].selection}});
+ nine.draft={name:'Фляга',description:'Бесплатная доставка завтра и возврат без причин',attributes:[],missing_fields:[],images:[]};
+ const result=auditLiveTargets({products:[nine]},{nine:evidence('nine')});
+ assert.equal(result.targets[0].children[0].checks.find(x=>x.code==='russian_text_policy').status,'failed');
+ assert.equal(result.overall,'blocked');
+});
