@@ -8,6 +8,7 @@ const MAX_RESPONSE = 128 * 1024 * 1024;
 const HELP = `商品桥本机调用（Node.js 20+；先启动本机网页）
 
 node scripts/bridge-cli.mjs list
+node scripts/bridge-cli.mjs workflow --compact
 node scripts/bridge-cli.mjs workflow
 node scripts/bridge-cli.mjs capture-link --url PDD_PRODUCT_URL
 node scripts/bridge-cli.mjs prepare --id PRODUCT_ID
@@ -15,6 +16,8 @@ node scripts/bridge-cli.mjs ocr --id PRODUCT_ID
 node scripts/bridge-cli.mjs handoff --id PRODUCT_ID
 node scripts/bridge-cli.mjs convert --id PRODUCT_ID
 node scripts/bridge-cli.mjs run --id PRODUCT_ID
+node scripts/bridge-cli.mjs sku-options --id PDD_PARENT_ID
+node scripts/bridge-cli.mjs variants --id PDD_PARENT_ID --file selections.json
 node scripts/bridge-cli.mjs prompt --file prompt-improvement.json
 node scripts/bridge-cli.mjs host-images --id PRODUCT_ID
 node scripts/bridge-cli.mjs media-config --file media-config.json
@@ -51,6 +54,7 @@ export function parseArguments(argv) {
   for (let index = 1; index < argv.length; index++) {
     const option = argv[index];
     if (option === '--dry-run') { options.dryRun = true; continue; }
+    if (option === '--compact') { options.compact = true; continue; }
     if (!['--id', '--file', '--output', '--format', '--confirm', '--job', '--url', '--warehouse', '--stock'].includes(option) || !argv[index + 1] || argv[index + 1].startsWith('--')) throw new Error(`未知或缺少值的参数：${option}`);
     const key = option.slice(2);
     if (Object.hasOwn(options, key)) throw new Error(`参数重复：${option}`);
@@ -91,14 +95,60 @@ export async function runBridgeCli(argv, { fetchImpl = globalThis.fetch, output 
     try { return JSON.parse(buffer.toString('utf8').replace(/^\uFEFF/, '')); } catch { throw new Error('输入文件必须是 UTF-8 JSON，不含 Markdown 代码围栏。'); }
   }
   const id = () => { if (!options.id || !/^[a-zA-Z0-9-]{1,100}$/.test(options.id)) throw new Error('请提供有效的 --id PRODUCT_ID。'); return encodeURIComponent(options.id); };
+  async function scopeForProduct({ wholeFamily = false, parentRun = false } = {}) {
+    const requested=decodeURIComponent(id()),state=session ||= await request('/api/state');
+    const item=state.products.find(p=>p.id===requested);
+    if(!item)throw new Error('商品不存在，请先使用 list 检查 ID。');
+    const hasChildren=state.products.some(p=>p.variantParentId===item.id);
+    const parentId=item.variantParentId || (item.variantSourceOnly||hasChildren?item.id:null);
+    if(!parentId)return {requested,ids:[requested],item,state};
+    if(parentRun && item.variantParentId)return {requested,ids:[requested],item,state};
+    if(!wholeFamily && !parentRun)return {requested,ids:[requested],item,state};
+    const ids=state.products.filter(p=>p.variantParentId===parentId).map(p=>p.id);
+    if(!ids.length)throw new Error('当前货源尚未创建销售 SKU；请先选择真实规格。');
+    return {requested,ids,item,state,parent_id:parentId};
+  }
   const summary = product => ({ id: product.id, title: product.source?.title, status: product.status, source_hash: product.sourceHash, offer_id: product.draft?.offer_id || product.sellerOfferId || null, ozon_product_id: product.ozonProductId ?? null, ozon_sku: product.ozonSku ?? null, task_id: product.taskId, errors: product.errors || [] });
   async function save(bytes) { if (!options.output) throw new Error('必须指定 --output 保存路径。'); const target = path.resolve(options.output); await mkdir(path.dirname(target), { recursive: true }); await writeFile(target, bytes, { mode: 0o600 }); return target; }
   switch (command) {
-    case 'workflow': output(await request('/api/workflow')); break;
+    case 'workflow': {
+      const wf=await request('/api/workflow');
+      if(!options.compact){output(wf);break;}
+      output({
+        captures:(wf.captures||[]).slice(0,30).map(x=>({id:x.id,status:x.status,product_id:x.product_id||null,message:String(x.message||'').slice(0,180)})),
+        tasks:(wf.tasks||[]).slice(0,60).map(x=>({id:x.id,product_id:x.product_id,type:x.type,status:x.status,phase:x.output?.phase||x.phase||null,message:String(x.message||x.error||'').slice(0,240),missing_count:x.output?.prepared?.missing?.length||0,usage:x.output?.usage?{input_tokens:x.output.usage.input_tokens,output_tokens:x.output.usage.output_tokens}:undefined})),
+        extension_connected:Boolean(wf.extension?.connected),
+        codex_available:Boolean(wf.capabilities?.codex?.available)
+      });break;
+    }
     case 'capture-link': if (!options.url) throw new Error('需要 --url 拼多多商品详情链接。'); else output(await request('/api/capture-jobs', {method:'POST',body:{url:options.url}})); break;
     case 'prepare': case 'ocr': case 'host-images': output(await request(`/api/products/${id()}/${command}`,{method:'POST',body:{}})); break;
     case 'handoff': case 'convert': output(await request(`/api/products/${id()}/codex`,{method:'POST',body:{mode:command==='convert'?'automatic':'manual',ui_check:true}})); break;
-    case 'run': { const result=await request(`/api/products/${id()}/pipeline`,{method:'POST',body:{ui_check:true}});output({task_id:result.task?.id,status:result.task?.status,note:'已启动资料准备→Codex 转换→自动导入；用 workflow 查询进度。不会自动托管图片或发布。'});break; }
+    case 'run': {
+      const {ids}=await scopeForProduct({parentRun:true});
+      const tasks=[];
+      for(const productId of ids){
+        try{
+          const result=await request(`/api/products/${encodeURIComponent(productId)}/pipeline`,{method:'POST',body:{ui_check:true}});
+          tasks.push({product_id:productId,task_id:result.task?.id,status:result.task?.status});
+        }catch(error){tasks.push({product_id:productId,error:String(error.message).slice(0,600)});}
+      }
+      output({tasks,...(tasks.length===1?{task_id:tasks[0].task_id,status:tasks[0].status}:{}),note:'任务仅安排准备、OCR、AI 转换和结果导入，不会自动发布或更新库存。查询 workflow --compact。'});
+      if(tasks.some(t=>t.error))throw new Error('部分商品未能启动；请先检查已返回的任务，不要盲目重复运行。');
+      break;
+    }
+    case 'sku-options': {
+      const {item,state}=await scopeForProduct();
+      const parent=item.variantParentId?state.products.find(p=>p.id===item.variantParentId):item;
+      const source=parent?.source||{},rows=source.sku_combinations||[];
+      output({id:parent?.id,groups:(source.variant_groups||[]).map(g=>({name:g.name,options:g.values.map(v=>v.label)})),verified_combinations:rows.length,combinations:rows.slice(0,30).map(row=>({selection:row.selection,source_sku_id:row.source_sku_id||null,image_available:Boolean(row.image),price_evidence:row.price_evidence||null})),truncated:rows.length>30,note:rows.length?'展示真实 SKU 行；报价原值没有确认单位或可售库存。':'未采集到真实组合行，不能把规格笛卡尔积认定为可售 SKU。'});break;
+    }
+    case 'variants': {
+      const {item}=await scopeForProduct();
+      if(item.variantParentId)throw new Error('请使用采集母商品 ID 设置规格。');
+      const result=await request(`/api/products/${id()}/variants`,{method:'POST',body:await fromFile()});
+      output({parent_id:result.parent_id,created:result.created||[],reused:result.reused||[],note:'仅创建本机子 SKU，尚未开始转换或 Ozon 发布。'});break;
+    }
     case 'prompt': output(await request('/api/prompts',{method:'POST',body:await fromFile()})); break;
     case 'publication-status': output(await request(`/api/products/${id()}/publication-status`,{method:'POST',body:{}})); break;
     case 'media-config': output(await request('/api/media-config',{method:'POST',body:await fromFile()})); break;
@@ -121,17 +171,23 @@ export async function runBridgeCli(argv, { fetchImpl = globalThis.fetch, output 
     case 'import-result': { const result = await request('/api/conversion-bundles' + (options.dryRun ? '?dry_run=1' : ''), { method: 'POST', body: await fromFile() }); output(result); break; }
     case 'schema': { const value = await request('/api/templates/conversion-bundle-schema'); output({ saved: await save(Buffer.from(JSON.stringify(value, null, 2) + '\n')) }); break; }
     case 'validate': {
-      const result = await request('/api/ozon/validate', { method: 'POST', body: { ids: [decodeURIComponent(id())] } });
+      const {ids}=await scopeForProduct({wholeFamily:true});
+      const result = await request('/api/ozon/validate', { method: 'POST', body: { ids } });
       output({ results: result.results, valid: Boolean(result.validationToken), note: result.note }); break;
     }
     case 'publish': {
       if (options.confirm !== 'PUBLISH') throw new Error('真实发布必须明确提供 --confirm PUBLISH。请先导入并检查完整结果包。');
-      const ids = [decodeURIComponent(id())], result = await request('/api/ozon/validate', { method: 'POST', body: { ids } });
+      const {ids}=await scopeForProduct({wholeFamily:true});
+      const result = await request('/api/ozon/validate', { method: 'POST', body: { ids } });
       if (!result.validationToken || !result.results?.length || !result.results.every(item => item.valid)) { output({ published: false, results: result.results, note: result.note }); throw new Error('发布前预检未通过，未提交到 Ozon。'); }
       const submitted = await request('/api/ozon/submit', { method: 'POST', body: { ids, validationToken: result.validationToken, confirmation: 'UPLOAD' } });
       output({ submitted: true, job_id: submitted.job?.id, status: submitted.job?.status, task_id: submitted.taskId, note: submitted.note }); break;
     }
-    case 'status': { const selected = decodeURIComponent(id()), state = await request('/api/state'); const product = state.products.find(product => product.id === selected); if (!product) throw new Error('商品不存在。'); output({ product: summary(product), jobs: state.jobs.filter(job => job.productIds?.includes(selected)).map(job => ({ id: job.id, status: job.status, task_id: job.taskId, errors: job.errors, updated_at: job.updatedAt })) }); break; }
+    case 'status': {
+      const {ids,item,state}=await scopeForProduct({wholeFamily:true});
+      const jobs=state.jobs.filter(job=>ids.some(id=>job.productIds?.includes(id))).map(job=>({id:job.id,status:job.status,task_id:job.taskId,product_ids:job.productIds||[],errors:job.errors||[],updated_at:job.updatedAt}));
+      output(ids.length===1&&!item.variantSourceOnly?{product:summary(item),jobs}:{parent_id:item.variantParentId||item.id,products:state.products.filter(p=>ids.includes(p.id)).map(summary),jobs,note:'仅为本机和平台回执状态，Ozon 接收不等于已审核或可售。'});break;
+    }
     case 'refresh-job': {
       if (!options.job || !/^[a-zA-Z0-9-]{1,100}$/.test(options.job)) throw new Error('必须提供有效 --job JOB_ID。');
       const result = await request(`/api/ozon/jobs/${encodeURIComponent(options.job)}/refresh`, { method: 'POST', body: {} });
