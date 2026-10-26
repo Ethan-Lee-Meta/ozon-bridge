@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {validateRepairBox,interpolateRectPixels,repairCanvasRect} from '../public/local-background-repair.js';
+import {validateRepairBox,validateRepairPixelBox,interpolateRectPixels,repairCanvasRect} from '../public/local-background-repair.js';
 import {compileApprovedOverlays,proposeRussianOverlays} from '../public/ocr-russian-suggestions.js';
 
 function fixture(w=80,h=60,gradient=false){
@@ -71,4 +71,12 @@ test('batch preview supports explicit bounded repair and repair-with-Russian mod
  assert.equal(ops.length,2);assert.equal(ops[0].kind,'repair-text');
  assert.equal(ops[0].text,'Объём: 500 мл');assert.equal(ops[1].text,undefined);
  assert.throws(()=>compileApprovedOverlays([{...proposals[0],box:{x:0,y:0,width:0.9,height:0.3}}],[{index:0,selected:true,mode:'repair'}]),/修复区域/);
+});
+
+
+test('fractionally safe but pixel-impossible repair boxes are rejected before Canvas redraw',()=>{
+ const small={x:0.02,y:0.02,width:0.2,height:0.1};
+ assert.doesNotThrow(()=>validateRepairBox(small));
+ assert.throws(()=>validateRepairPixelBox(small,60,30),/像素/);
+ assert.doesNotThrow(()=>validateRepairPixelBox({x:0.15,y:0.15,width:0.25,height:0.1},400,300));
 });
