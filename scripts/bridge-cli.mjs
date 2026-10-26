@@ -35,6 +35,7 @@ node scripts/bridge-cli.mjs schema --output conversion-bundle.schema.json
 node scripts/bridge-cli.mjs validate --id PRODUCT_ID
 node scripts/bridge-cli.mjs publish --id PRODUCT_ID --confirm PUBLISH
 node scripts/bridge-cli.mjs status --id PRODUCT_ID
+node scripts/bridge-cli.mjs next --id PRODUCT_ID
 node scripts/bridge-cli.mjs refresh-job --job JOB_ID
 
 export-source 会准备当前来源批次，ZIP 包含原图、补充图、文字/OCR、采购追溯、可见提示词和固定 Schema。
@@ -108,6 +109,16 @@ export async function runBridgeCli(argv, { fetchImpl = globalThis.fetch, output 
     const ids=state.products.filter(p=>p.variantParentId===parentId).map(p=>p.id);
     if(!ids.length)throw new Error('当前货源尚未创建销售 SKU；请先选择真实规格。');
     return {requested,ids,item,state,parent_id:parentId};
+  }
+  function nextAction(product){
+    const status=product.status;
+    if(['submitting','submitted','imported','unknown','error'].includes(status))return {action:'publication-status',reason:'已存在真实提交或结果不明确的任务；先核对回执，绝不能自动重传。'};
+    if(!product.draft)return {action:'run',reason:'还没有当前来源的转换草稿。'};
+    const missing=product.draft.missing_fields||[];
+    if(missing.length)return {action:'resolve-missing',missing_count:missing.length,examples:missing.slice(0,3).map(x=>String(x).slice(0,120)),reason:'草稿有未核实字段，不可仅删除提示来跳过检查。'};
+    if((product.convertedImages||[]).some(i=>!i.url))return {action:'host-images',reason:'成品图片仍未拥有核验过的公开地址；托管后需重新审图。'};
+    if(product.contentReview?.publish_ready!==true)return {action:'review',reason:'还未取得绑定当前草稿和最终图片的完整无品牌/视觉审核证据。'};
+    return {action:'validate',reason:'仅表示本机信息可进入实时 Ozon 预检，不代表已经通过或可售。'};
   }
   const summary = product => ({ id: product.id, title: product.source?.title, status: product.status, source_hash: product.sourceHash, offer_id: product.draft?.offer_id || product.sellerOfferId || null, ozon_product_id: product.ozonProductId ?? null, ozon_sku: product.ozonSku ?? null, task_id: product.taskId, errors: product.errors || [] });
   async function save(bytes) { if (!options.output) throw new Error('必须指定 --output 保存路径。'); const target = path.resolve(options.output); await mkdir(path.dirname(target), { recursive: true }); await writeFile(target, bytes, { mode: 0o600 }); return target; }
@@ -183,6 +194,11 @@ export async function runBridgeCli(argv, { fetchImpl = globalThis.fetch, output 
       if (!result.validationToken || !result.results?.length || !result.results.every(item => item.valid)) { output({ published: false, results: result.results, note: result.note }); throw new Error('发布前预检未通过，未提交到 Ozon。'); }
       const submitted = await request('/api/ozon/submit', { method: 'POST', body: { ids, validationToken: result.validationToken, confirmation: 'UPLOAD' } });
       output({ submitted: true, job_id: submitted.job?.id, status: submitted.job?.status, task_id: submitted.taskId, note: submitted.note }); break;
+    }
+    case 'next': {
+      const {ids,item,state}=await scopeForProduct({wholeFamily:true});
+      output({requested_id:item.id,products:state.products.filter(p=>ids.includes(p.id)).map(p=>({id:p.id,status:p.status,...nextAction(p)})),
+        note:'本报告只读取本机现有记录，不能替代实时 Ozon 类目、字典、最终图片字节和发布预检。'});break;
     }
     case 'status': {
       const {ids,item,state}=await scopeForProduct({wholeFamily:true});
