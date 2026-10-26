@@ -25,7 +25,7 @@ export function interpolateRectPixels(image,{x,y,width,height}){
     throw new Error('需要经过浏览器读取的完整 RGBA 像素数据。');
   const x0=Math.floor(x),y0=Math.floor(y),x1=Math.ceil(x+width),y1=Math.ceil(y+height);
   const w=image.width,h=image.height,rw=x1-x0,rh=y1-y0;
-  if(x0<2||y0<2||x1>w-2||y1>h-2||rw<2||rh<2||rw*rh>0.12*w*h)
+  if(x0<2||y0<2||x1>w-2||y1>h-2||rw<2||rh<2||rw*rh>2_000_000)
     throw new Error('修复像素区域过大、过小或过于靠近边缘。');
   const src=new Uint8ClampedArray(image.data);
   const dst=new Uint8ClampedArray(src);
