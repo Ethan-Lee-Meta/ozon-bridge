@@ -432,6 +432,12 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
           conversion: p.draft ?? null, content_review: p.contentReview ?? null, notes: p.conversionNotes ?? '', pricing_input: p.pricingInput ?? null, pricing_report: p.pricingReport ?? null, manifest: bundle.manifest, manual_publication: p.manualPublication ?? null });
         return;
       }
+      match = route.match(/^\/api\/products\/([a-zA-Z0-9-]+)\/image-work-plan$/);
+      if (match && req.method === 'GET') {
+        const p=find(store.snapshot().products,match[1]);
+        const bundle=await localBundle(p);
+        json(res,bundle.imageWorkPlan);return;
+      }
       match = route.match(/^\/api\/products\/([^/]+)\/image-text$/);
       if (match && req.method === 'GET') { const p = find(store.state.products, match[1]); attachment(res, p.imageText ?? emptyImageText(p), 'image-text.json'); return; }
       if (match && req.method === 'POST') {

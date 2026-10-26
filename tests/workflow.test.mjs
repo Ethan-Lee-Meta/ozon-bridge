@@ -314,3 +314,90 @@ test('pipeline reuses a current converted draft and requires explicit force to r
   await f.app.workflow.waitForIdle();
   assert.equal(modelCalls,2);
 });
+
+
+test('read-only image plan binds original bytes and OCR without granting a visual pass',async t=>{
+  const f=await fixture(t),p=await f.capture();
+  const prep=await f.request('/api/products/'+p.id+'/prepare',{});
+  assert.equal(prep.status,200);
+  await f.app.workflow.waitForIdle();
+  const result=await f.request('/api/products/'+p.id+'/image-work-plan');
+  assert.equal(result.status,200);
+  assert.equal(result.data.id,p.id);
+  assert.equal(result.data.source_hash,p.sourceHash);
+  assert.equal(result.data.items.length,1);
+  assert.equal(result.data.items[0].sha256,sha);
+  assert.equal(result.data.items[0].visual_review_passed,false);
+  assert.equal(result.data.publish_ready,false);
+  const task=f.app.store.state.workflowTasks.at(0);
+  assert.equal(task.status,'completed');
+  assert.equal(result.data.items[0].text_recorded,true);
+});
+
+test('pipeline refuses AI call when OCR fails even though original images were backed up',async t=>{
+  let calls=0;
+  const f=await fixture(t,{ocrOptions:{capability:{available:true,engine:'test'},runner:async()=>{throw new Error('OCR unreadable');}},
+    codexOptions:{capability:{available:true,executable:'mock'},run:async()=>{calls++;throw new Error('must not run');}}});
+  const p=await f.capture(),response=await f.request('/api/products/'+p.id+'/pipeline',{});
+  assert.equal(response.status,200);
+  await f.app.workflow.waitForIdle();
+  const task=f.app.store.state.workflowTasks[0];
+  assert.equal(task.status,'needs_attention');
+  assert.equal(task.output.phase,'prepare');
+  assert.equal(task.output.prepared.complete,false);
+  assert.equal(calls,0);
+  assert.equal(f.app.store.state.products[0].draft,null);
+});
+
+test('automatic image hosting requires opt-in configuration before any AI token usage',async t=>{
+  let calls=0;
+  const f=await fixture(t,{codexOptions:{capability:{available:true,executable:'mock'},run:async()=>{calls++;}}});
+  const p=await f.capture(),response=await f.request('/api/products/'+p.id+'/pipeline',{auto_host:true});
+  assert.equal(response.status,400);
+  assert.match(response.data.error,/存储|托管/);
+  assert.equal(calls,0);
+  assert.equal(f.app.store.state.workflowTasks.length,0);
+});
+
+test('configured auto-host runs after conversion and resets visual review; rerun reuses converted source',async t=>{
+  let f,modelCalls=0,puts=0,gets=0;
+  f=await fixture(t,{mediaOptions:{checkHost:async()=>{},fetchImpl:async(url,options={})=>{
+    if(options.method==='PUT'){puts++;return new Response(null,{status:200});}
+    gets++;return new Response(png,{headers:{'content-type':'image/png'}});
+  }},codexOptions:{capability:{available:true,executable:'mock'},run:async({cwd})=>{
+    modelCalls++;
+    const input=JSON.parse(await readFile(path.join(cwd,'codex-input.json'),'utf8')),p=f.app.store.state.products[0];
+    const draft={...blankDraft(p.id),name:'Товар',description:'Описание товара'};
+    const bundle={schema_version:'1.0',kind:'ozon-conversion-bundle',batch_id:input.batch_id,products:[{
+      id:p.id,source_hash:p.sourceHash,draft,
+      images:[{filename:'edited.png',sha256:sha,content_base64:png.toString('base64')}],
+      content_review:pendingContentReview({...p,draft}),notes:'generated, not visually approved'
+    }]};
+    await writeFile(path.join(cwd,'ozon-conversion-bundle.json'),JSON.stringify(bundle));
+    return {usage:{input_tokens:30,output_tokens:15}};
+  }}});
+  const config={endpoint:'https://s3.example.com',bucket:'product-images',region:'auto',access_key_id:'mock-access',secret_access_key:'mock-secret',public_base:'https://cdn.example.com/images'};
+  assert.equal((await f.request('/api/media-config',config)).status,200);
+  const p=await f.capture(),route='/api/products/'+p.id+'/pipeline';
+  const started=await f.request(route,{auto_host:true,ui_check:true});
+  assert.equal(started.status,200,JSON.stringify(started.data));
+  await f.app.workflow.waitForIdle();
+  const task=f.app.store.state.workflowTasks[0];
+  assert.equal(task.status,'completed',JSON.stringify(task));
+  assert.equal(task.output.phase,'converted');
+  assert.equal(task.output.hosting.images.length,1);
+  assert.equal(modelCalls,1);
+  assert.equal(puts,1);
+  assert.equal(gets,1);
+  const current=f.app.store.state.products[0];
+  assert.equal(current.convertedImages.length,1);
+  assert.deepEqual(current.draft.images,current.convertedImages.map(x=>x.url));
+  assert.match(current.draft.images[0],/^https:\/\/cdn.example.com\/images\//);
+  assert.equal(current.contentReview,null,'CDN URL update must invalidate old review');
+  assert.equal(f.app.store.state.jobs.length,0,'not an Ozon publish');
+  const rerun=await f.request(route,{auto_host:true});
+  assert.equal(rerun.status,200);
+  assert.equal(rerun.data.skipped,true);
+  assert.equal(modelCalls,1);
+  assert.equal(puts,1);
+});

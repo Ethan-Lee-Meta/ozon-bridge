@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { renderCaptureStatus, renderWorkbench, renderActivity, productLabel, classifyMissingField, renderVariantPicker, renderMultiVariantPicker, combinationsOf } from '../public/workbench.js';
+import { renderCaptureStatus, renderWorkbench, renderActivity, productLabel, classifyMissingField, renderVariantPicker, renderMultiVariantPicker, combinationsOf, renderImageWorkPlan } from '../public/workbench.js';
 
 const url='https://mobile.yangkeduo.com/goods1.html?ps=EyNivHd4GD';
 const capture=(status,message='等待采集')=>({id:'test-job',url,status,message,created_at:'2026-10-21T00:00:00Z',updated_at:'2026-10-21T00:00:00Z'});
@@ -246,4 +246,26 @@ test('simple colors and dimension labels are derived only from explicitly named 
   const size={id:'size',source:{variant_groups:[{name:'尺寸',values:[{label:'40x40 cm+防尘袋'}]}],sku_combinations:[{selection:[{name:'尺寸',value:'40x40 cm+防尘袋'}]}]}};
   const sized=renderMultiVariantPicker(size,{selected:{尺寸:['40x40 cm+防尘袋']},axis:'size',axisLabel:'尺寸'});
   assert.match(sized,/data-wf-variant-value="0"[^>]*value="40×40 cm"/);
+});
+
+
+test('image work list shows remediation without inventing visual approval or rendering unsafe OCR',()=>{
+  const plan={source_hash:'a'.repeat(64),missing:[{role:'source',reason:'下载失败'}],items:[{
+    sha256:'b'.repeat(64),sku_relevance:'selected_sku',text_recorded:true,
+    actions:['translate_chinese_to_russian','check_brand_and_visual_content','<img src=x onerror=alert(1)>']
+  }]};
+  const html=renderImageWorkPlan(plan);
+  assert.match(html,/将中文替换为自然俄语/);
+  assert.match(html,/尚未通过最终图片视觉审核/);
+  assert.match(html,/下载失败/);
+  assert.doesNotMatch(html,/<img src=x onerror/);
+  assert.match(html,/&lt;img src=x onerror/);
+});
+test('workbench offers automated hosting only when owner configured storage, never as publish approval',()=>{
+  const p={id:'image-test',productNo:33,status:'converted',source:{title:'商品',images:[]},draft:{missing_fields:[],images:[]},errors:[]};
+  const enabled=renderWorkbench({products:[p]},{tasks:[],media:{configured:true}});
+  const disabled=renderWorkbench({products:[p]},{tasks:[],media:{configured:false}});
+  assert.match(enabled,/data-wf-action="image-plan"/);
+  assert.match(enabled,/data-wf-action="pipeline-host"/);
+  assert.doesNotMatch(disabled,/data-wf-action="pipeline-host"/);
 });
