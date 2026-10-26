@@ -244,3 +244,27 @@ test('ps share capture binds token or paired browser resolved goods ID instead o
   assert.equal(f.app.store.state.captureJobs[0].navigation.identity_method,'paired_browser_redirect');
   assert.equal(f.app.store.state.products[0].source.url,source.url);
 });
+
+
+test('single pipeline call prepares assets, converts, and never publishes',async t=>{
+  let f;
+  f=await fixture(t,{codexOptions:{capability:{available:true,executable:'mock'},run:async({cwd})=>{
+    const input=JSON.parse(await readFile(path.join(cwd,'codex-input.json'),'utf8')),p=f.app.store.state.products[0];
+    const draft={...blankDraft(p.id),name:'Контейнер',description:'Описание контейнера'};
+    await writeFile(path.join(cwd,'ozon-conversion-bundle.json'),JSON.stringify({
+      schema_version:'1.0',kind:'ozon-conversion-bundle',batch_id:input.batch_id,
+      products:[{id:p.id,source_hash:p.sourceHash,draft,images:[{filename:'edited.png',sha256:sha,content_base64:png.toString('base64')}],content_review:pendingContentReview({...p,draft}),notes:'测试'}]
+    }));
+    return {usage:{input_tokens:25,output_tokens:5}};
+  }}});
+  const product=await f.capture();
+  const response=await f.request(`/api/products/${product.id}/pipeline`,{ui_check:true});
+  assert.equal(response.status,200,JSON.stringify(response.data));
+  assert.equal(response.data.task.type,'pipeline');
+  await f.app.workflow.waitForIdle();
+  const task=f.app.store.state.workflowTasks[0];
+  assert.equal(task.status,'completed',JSON.stringify(task));
+  assert.equal(task.output.phase,'converted');
+  assert.equal(f.app.store.state.products[0].status,'converted');
+  assert.equal(f.app.store.state.jobs.length,0);
+});
