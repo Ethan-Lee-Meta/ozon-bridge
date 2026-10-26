@@ -4,9 +4,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { mkdtemp,rm } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
+import { inflateSync } from 'node:zlib';
 import { createApp } from '../server.mjs';
 import { blankDraft } from '../lib/formats.mjs';
-import { requestImageEdit,validateAiEditSelection,buildAiEditPrompt,IMAGE_MODEL } from '../lib/ai-image-edit.mjs';
+import { requestImageEdit,validateAiEditSelection,buildAiEditPrompt,makeTrustedMaskPng,IMAGE_MODEL } from '../lib/ai-image-edit.mjs';
 
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8//8/AwMDEwMDAwMDAwAkBgMB/DXemwAAAABJRU5ErkJggg==','base64');
 const sha=createHash('sha256').update(png).digest('hex');
@@ -62,6 +63,27 @@ test('AI edits require opt-in cost confirmation, SKU-backed source and tightly b
  assert.match(prompt,/Russian text/);
  assert.match(prompt,/Объём 500 мл/);
  assert.match(prompt,/brand marks/);
+});
+
+test('server regenerates PNG alpha mask so only explicitly approved rectangles can be modified',()=>{
+ const width=30,height=20,box={kind:'repair',x:0.2,y:0.3,width:0.2,height:0.2};
+ const mask=makeTrustedMaskPng(width,height,[box]);
+ assert.equal(mask.readUInt32BE(16),width);
+ assert.equal(mask.readUInt32BE(20),height);
+ assert.equal(mask[25],6,'PNG mask must be RGBA');
+ let offset=8,chunks=[];
+ while(offset+12<=mask.length){
+   const size=mask.readUInt32BE(offset),type=mask.toString('ascii',offset+4,offset+8);
+   if(type==='IDAT')chunks.push(mask.subarray(offset+8,offset+8+size));
+   offset+=size+12;
+ }
+ const raw=inflateSync(Buffer.concat(chunks)),stride=1+width*4;
+ const alpha=(x,y)=>raw[y*stride+1+x*4+3];
+ assert.equal(alpha(2,2),255,'all pixels outside the requested area must stay opaque');
+ assert.equal(alpha(7,8),0,'exactly the selected rectangle is transparent');
+ assert.equal(alpha(19,8),255);
+ assert.equal(raw[0],0,'PNG scanline filter is deterministic');
+ assert.throws(()=>makeTrustedMaskPng(100,100,[{...box,width:2}]),/有效区域|尺寸|遮罩/);
 });
 
 test('paid request sends original image + PNG mask once to exact image endpoint and validates output',async()=>{
