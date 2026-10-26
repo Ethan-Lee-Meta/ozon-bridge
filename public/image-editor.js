@@ -83,6 +83,13 @@ export async function mountImageEditor(element,{src,sourceSha,sourceHash,revisio
   const auto=element.querySelector('.wb-ocr-regions'),regionList=auto.querySelector('.wb-ocr-list'),apply=auto.querySelector('[data-edit-apply-region]');
   const batchSection=element.querySelector('.wb-batch-region-review'),batchList=batchSection.querySelector('.wb-batch-region-list');
   const choices=[];
+  // Editing a row after a preview must invalidate that preview. Otherwise a
+  // stale image could be saved while the text input shows a different value.
+  const invalidateBatchPreview=()=>{
+    if(!previewOperations.length)return;
+    previewOperations=[];redraw();
+    status.textContent='候选文字或选择已改变；旧批量预览已取消，请重新点击“生成批量预览”。';
+  };
   if(suggestions.length){
     batchSection.hidden=false;
     for(const proposal of suggestions){
@@ -101,7 +108,9 @@ export async function mountImageEditor(element,{src,sourceSha,sourceHash,revisio
       translation.maxLength=300;translation.value=proposal.candidate;translation.placeholder='输入已核对的俄语文字';
       translation.setAttribute('aria-label','俄语替换文字');
       const toggle=()=>{translation.disabled=mode.value==='cover';};
-      mode.addEventListener('change',toggle);toggle();
+      mode.addEventListener('change',()=>{toggle();invalidateBatchPreview();});toggle();
+      checkbox.addEventListener('change',invalidateBatchPreview);
+      translation.addEventListener('input',invalidateBatchPreview);
       row.append(label,hint,mode,translation);batchList.append(row);
       choices.push({proposal,checkbox,mode,translation});
     }
