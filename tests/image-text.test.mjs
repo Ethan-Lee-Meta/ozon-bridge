@@ -17,5 +17,5 @@ test('OCR region rectangles bind to the same verified image and do not retroacti
  fresh.records[0].text_regions[0].width=0.99;
  assert.throws(()=>parseImageText(fresh,product),/范围/);
  fresh.records[0].text_regions=[{text:'',x:0,y:0,width:0.1,height:0.1}];
- assert.throws(()=>parseImageText(fresh,product),/格式|类型|验证|Schema|无效|不符合|text/);
+ assert.throws(()=>parseImageText(fresh,product),/文本|不能为空|格式|类型|验证|Schema|无效|不符合|text/);
 });
