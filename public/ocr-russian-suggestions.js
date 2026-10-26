@@ -85,14 +85,18 @@ export function compileApprovedOverlays(proposals,approved,{color='#ffffff',exis
     if(seen.has(choice.index))throw new Error('同一文字框不能被重复选择。');
     seen.add(choice.index);
     const proposal=byIndex.get(choice.index);
-    if(!proposal||!['text','cover'].includes(choice.mode))throw new Error('无法找到原图对应的 OCR 文字框。');
+    if(!proposal||!['text','cover','repair','repair-text'].includes(choice.mode))throw new Error('无法找到原图对应的 OCR 文字框。');
     const box=proposal.box;
     if(!box||![box.x,box.y,box.width,box.height].every(Number.isFinite)
       ||box.x<0||box.y<0||box.width<=0||box.height<=0
       ||box.x+box.width>1.000001||box.y+box.height>1.000001)
       throw new Error('OCR 文字框坐标无效，不能执行批量处理。');
+    if(['repair','repair-text'].includes(choice.mode)&&
+      (box.width*box.height>0.12||box.width>0.8||box.height>0.6||
+       box.x<0.002||box.y<0.002||box.x+box.width>0.998||box.y+box.height>0.998))
+      throw new Error('背景修复区域过大或紧贴图片边缘；请使用小范围文字框。');
     const operation={kind:choice.mode,x:box.x,y:box.y,width:box.width,height:box.height,color};
-    if(choice.mode==='text'){
+    if(['text','repair-text'].includes(choice.mode)){
       const text=typeof choice.text==='string'?choice.text.trim():'';
       if(!text||text.length>300||/[\u0000-\u001f\u007f]/u.test(text)||/[\u3400-\u9fff]/u.test(text)||!/[\u0400-\u04ff]/u.test(text))
         throw new Error('替换文字必须是已核对的俄语，不能直接使用中文或空值。');
