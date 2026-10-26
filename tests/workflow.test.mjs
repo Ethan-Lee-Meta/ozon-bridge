@@ -274,6 +274,13 @@ test('pipeline reuses a current converted draft and requires explicit force to r
   let f,modelCalls=0;
   f=await fixture(t,{codexOptions:{capability:{available:true,executable:'mock'},run:async({cwd})=>{
     modelCalls++;
+    const taskInstructions=await readFile(path.join(cwd,'CODEX-TASK.md'),'utf8');
+    assert.match(taskInstructions,/商品桥精简自动转换任务/);
+    assert.match(taskInstructions,/无品牌/);
+    assert.match(taskInstructions,/禁止混用其他 SKU 图片/);
+    assert.match(taskInstructions,/绝不自动发布/);
+    assert.doesNotMatch(taskInstructions,/## 详细参考（以以上完整包要求优先）/);
+    assert.ok(taskInstructions.length<6000,'automated task should be short enough to reduce initial model context');
     const input=JSON.parse(await readFile(path.join(cwd,'codex-input.json'),'utf8'));
     const product=f.app.store.state.products[0],draft={...blankDraft(product.id),name:'Контейнер',description:'Описание'};
     const converted={schema_version:'1.0',kind:'ozon-conversion-bundle',batch_id:input.batch_id,products:[{
