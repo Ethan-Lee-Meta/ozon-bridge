@@ -1,4 +1,5 @@
 import { proposeRussianOverlays, compileApprovedOverlays } from './ocr-russian-suggestions.js';
+import { validateRepairPixelBox, repairCanvasRect } from './local-background-repair.js';
 
 // Local, deterministic editor: no remote model, no tracking, no package deps.
 // A manual selection never constitutes a visual or physical-brand approval.
@@ -34,13 +35,21 @@ export function drawImageOperations(ctx,img,operations,width,height){
   ctx.drawImage(img,0,0,width,height);
   for(const operation of operations){
     const x=operation.x*width,y=operation.y*height,w=operation.width*width,h=operation.height*height;
-    ctx.fillStyle=operation.color;
-    ctx.fillRect(x,y,w,h);
-    if(operation.kind==='text'){
+    if(['repair','repair-text'].includes(operation.kind)){
+      repairCanvasRect(ctx,operation,width,height);
+    }else{
+      ctx.fillStyle=operation.color;
+      ctx.fillRect(x,y,w,h);
+    }
+    if(['text','repair-text'].includes(operation.kind)){
       const text=operation.text.trim();
       const lines=text.split(/\n/).filter(Boolean).slice(0,6);
       if(!lines.length)continue;
-      const r=parseInt(operation.color.slice(1,3),16),g=parseInt(operation.color.slice(3,5),16),b=parseInt(operation.color.slice(5,7),16);
+      let r=parseInt(operation.color.slice(1,3),16),g=parseInt(operation.color.slice(3,5),16),b=parseInt(operation.color.slice(5,7),16);
+      if(operation.kind==='repair-text'){
+        const pixel=ctx.getImageData(Math.max(0,Math.floor(x+w/2)),Math.max(0,Math.floor(y+h/2)),1,1).data;
+        [r,g,b]=pixel;
+      }
       ctx.fillStyle=(r*299+g*587+b*114)/1000>=145?'#111111':'#ffffff';
       ctx.textAlign='center';ctx.textBaseline='middle';
       let size=Math.min(h/(lines.length*1.25),Math.max(10,width*0.08));
@@ -57,11 +66,12 @@ export function drawImageOperations(ctx,img,operations,width,height){
 export async function mountImageEditor(element,{src,sourceSha,sourceHash,revision,ocrRegions=[],selectedVariant=[],onSave}){
   if(!element||!/^[a-f0-9]{64}$/.test(sourceSha)||!/^[a-f0-9]{64}$/.test(sourceHash))throw new Error('图片来源摘要无效');
   element.innerHTML='<p class="wb-edit-warning">实际编辑将生成新的 PNG，不会覆盖原图。只能清理广告、平台文字或明确核实的标注；不能把真实有品牌的实物修成“无品牌”或伪造参数。保存后需要重新托管和视觉审核。</p>'+
-   '<div class="wb-edit-controls"><label>操作<select data-edit-kind><option value="cover">遮盖选区</option><option value="text">遮盖并替换俄语文字</option></select></label>'+
+   '<div class="wb-edit-controls"><label>操作<select data-edit-kind><option value="cover">纯色遮盖</option><option value="text">纯色背景＋俄文</option><option value="repair">修复平滑背景</option><option value="repair-text">修复平滑背景＋俄文</option></select></label>'+
    '<label>背景颜色<input type="color" data-edit-color value="#ffffff"></label>'+
    '<label class="wb-edit-translation">替换内容<input data-edit-text maxlength="300" placeholder="Введите текст по-русски"></label></div>'+
    '<section class="wb-ocr-regions" hidden><p>OCR 定位的文字框（仅建议，须核对区域及俄语内容）：</p><div class="wb-ocr-list"></div><button type="button" class="button secondary" data-edit-apply-region disabled>使用选中的文字框</button></section>'+ 
    '<section class="wb-batch-region-review" hidden><p class="wb-edit-warning">批量建议只使用受限词表和已有 OCR 位置；未核实参数与广告文字不预选。逐项核对俄语，预览不会保存或上架。</p><div class="wb-batch-region-list"></div><div class="wb-edit-actions"><button type="button" class="button secondary" data-batch-preview>生成批量预览（不保存）</button><button type="button" class="button secondary" data-batch-clear>清除批量预览</button></div></section>'+
+   '<p class="wb-edit-warning">新功能使用四周原始像素进行局部渐变插值，只适合较小的平滑背景文字；复杂纹理、产品轮廓和实体商标仍需人工审查，不属于 AI 生成式修复。</p>'+ 
    '<div class="wb-edit-canvas"><canvas aria-label="商品图片编辑区域：按住鼠标拖选需要处理的矩形"></canvas></div>'+
    '<div class="wb-edit-actions"><button type="button" class="button secondary" data-edit-undo>撤销上一块</button>'+
    '<button type="button" class="button secondary" data-edit-reset>恢复原图</button>'+
@@ -101,14 +111,14 @@ export async function mountImageEditor(element,{src,sourceSha,sourceHash,revisio
       label.append(checkbox,document.createTextNode('OCR：'+proposal.sourceText));
       const hint=document.createElement('p');hint.className='wb-batch-reason';hint.textContent=proposal.reason;
       const mode=document.createElement('select');mode.setAttribute('aria-label','处理方式');
-      for(const [value,labelText]of [['text','替换俄文'],['cover','仅遮盖']]){
+      for(const [value,labelText]of [['text','纯色背景＋俄文'],['cover','纯色遮盖'],['repair-text','局部背景修复＋俄文'],['repair','仅局部背景修复']]){
         const option=document.createElement('option');option.value=value;option.textContent=labelText;mode.append(option);
       }
       mode.value=proposal.mode==='cover'?'cover':'text';
       const translation=document.createElement('input');translation.type='text';
       translation.maxLength=300;translation.value=proposal.candidate;translation.placeholder='输入已核对的俄语文字';
       translation.setAttribute('aria-label','俄语替换文字');
-      const toggle=()=>{translation.disabled=mode.value==='cover';};
+      const toggle=()=>{translation.disabled=['cover','repair'].includes(mode.value);};
       mode.addEventListener('change',()=>{toggle();invalidateBatchPreview();});toggle();
       checkbox.addEventListener('change',invalidateBatchPreview);
       translation.addEventListener('input',invalidateBatchPreview);
@@ -120,9 +130,12 @@ export async function mountImageEditor(element,{src,sourceSha,sourceHash,revisio
     if(busy)return;
     try{
       const color=element.querySelector('[data-edit-color]').value;
-      previewOperations=compileApprovedOverlays(suggestions,choices.map(({proposal,checkbox,mode,translation})=>({
+      const next=compileApprovedOverlays(suggestions,choices.map(({proposal,checkbox,mode,translation})=>({
         index:proposal.index,selected:checkbox.checked,mode:mode.value,text:translation.value
       })),{color,existing:operations});
+      for(const item of next)if(['repair','repair-text'].includes(item.kind))
+        validateRepairPixelBox(item,canvas.width,canvas.height);
+      previewOperations=next;
       highlighted=null;apply.disabled=true;redraw();
       status.textContent='批量预览 '+previewOperations.length+' 个区域已生成；请核对遮盖及俄语排版，满意后再点保存。';
     }catch(error){status.textContent='批量预览未更新：'+error.message;}
@@ -148,10 +161,11 @@ export async function mountImageEditor(element,{src,sourceSha,sourceHash,revisio
   function addOperation(box){
     const kind=element.querySelector('[data-edit-kind]').value,color=element.querySelector('[data-edit-color]').value;
     const text=element.querySelector('[data-edit-text]').value.trim();
-    if(kind==='text'&&!text)throw new Error('请填写核对过的俄语替换文本，不会自动把中文当俄语。');
+    if(['text','repair-text'].includes(kind)&&!text)throw new Error('请填写核对过的俄语替换文本，不会自动把中文当俄语。');
+    if(['repair','repair-text'].includes(kind))validateRepairPixelBox(box,canvas.width,canvas.height);
     if(operations.length>=30)throw new Error('一张图片最多30个编辑区域');
     if(operations.length+previewOperations.length>=30)throw new Error('一张图片最多30个区域');
-    operations.push({kind,...box,color,...(kind==='text'?{text}:{})});
+    operations.push({kind,...box,color,...(['text','repair-text'].includes(kind)?{text}:{})});
     highlighted=null;apply.disabled=true;
   }
   apply.addEventListener('click',()=>{

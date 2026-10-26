@@ -61,3 +61,20 @@ test('canvas rectangle selection and overlay renderer preserve precise original 
  assert.deepEqual(calls.find(x=>x[0]==='fillRect')[1],[10,10,60,10]);
  assert.equal(calls.filter(x=>x[0]==='fillText').length,1);
 });
+
+
+test('repair options are accepted only for small interior regions tied to the selected SKU',()=>{
+  const repair={kind:'repair',x:0.15,y:0.22,width:0.25,height:0.08,color:'#ffffff'};
+  const withText={...repair,kind:'repair-text',text:'Объём: 500 мл'};
+  const first=parseImageEditRequest({...request(),operations:[repair,withText]},product,available);
+  assert.deepEqual(first.operations[0],repair);
+  assert.deepEqual(first.operations[1],withText);
+  for(const box of [
+    {...repair,x:0},{...repair,y:0.997},{...repair,width:0.85},
+    {...repair,width:0.5,height:0.4},{...repair,x:0.92}
+  ])assert.throws(()=>parseImageEditRequest({...request(),operations:[box]},product,available),/修复|范围/);
+  assert.throws(()=>parseImageEditRequest({...request(),operations:[{...repair,text:'hidden'}]},product,available),/不允许/);
+  assert.throws(()=>parseImageEditRequest({...request(),operations:[{...withText,text:''}]},product,available),/替换文字/);
+  assert.throws(()=>parseImageEditRequest({...request(),operations:[{...withText,text:'bad\u0001'}]},product,available),/替换文字/);
+  assert.throws(()=>parseImageEditRequest({...request(),operations:[{...repair,kind:'ai-magic'}]},product,available),/仅允许/);
+});
