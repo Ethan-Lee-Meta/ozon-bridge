@@ -17,7 +17,7 @@ const colors = new Map([
 ]);
 const materials=new Map([
   ['不锈钢','нержавеющая сталь'],['铝合金','алюминиевый сплав'],['塑料','пластик'],
-  ['纯棉','100% хлопок'],['棉','хлопок']
+  ['纯棉','хлопок'],['棉','хлопок']
 ]);
 const units=new Map([['mm','мм'],['cm','см'],['m','м'],['ml','мл'],['l','л'],['kg','кг'],['g','г'],
   ['毫米','мм'],['厘米','см'],['米','м'],['毫升','мл'],['升','л'],['千克','кг'],['克','г']]);
@@ -53,7 +53,7 @@ export function proposeRussianOverlays(regions,{selectedVariant=[]}={}){
   if(!Array.isArray(regions))return [];
   return regions.slice(0,30).flatMap((region,index)=>{
     if(!validBox(region))return [];
-    const sourceText=region.text.trim(),base={index,sourceText,candidate:'',mode:'manual',
+    const sourceText=region.text.trim(),base={index,sourceText,box:{x:region.x,y:region.y,width:region.width,height:region.height},candidate:'',mode:'manual',
       status:'needs_review',reason:'不在受限词表内，需要核对产品和俄语后手动输入。'};
     if(promotional.test(sourceText))return [{...base,mode:'cover',reason:'可能涉及店铺、平台、承诺或广告文字；仅建议核查是否需要遮盖，不能遮盖实物商标。'}];
     const match=sourceText.match(/^(颜色分类|净含量|容量|容积|长度|宽度|高度|重量|净重|尺寸|尺码|颜色|材质|材料|长|宽|高)\s*[:：]?\s*(.+)$/u);
@@ -69,4 +69,46 @@ export function proposeRussianOverlays(regions,{selectedVariant=[]}={}){
       reason:corroborated?'该数值与当前已选 SKU 的同名规格一致；仍需复核原图与俄语。':
       '仅从 OCR 识别到该参数；尚未匹配当前 SKU 的选中规格，需要人工验证。'}];
   });
+}
+
+
+// Compile an explicit, reviewed selection into the exact 0..1 edit operations
+// accepted by the existing local PNG editor; this function never edits pixels.
+export function compileApprovedOverlays(proposals,approved,{color='#ffffff',existing=[]}={}){
+  if(!Array.isArray(proposals)||!Array.isArray(approved)||!Array.isArray(existing))
+    throw new Error('编辑建议或确认结果格式无效。');
+  if(!/^#[a-f0-9]{6}$/i.test(color))throw new Error('必须选择有效的背景色。');
+  const byIndex=new Map(proposals.map(proposal=>[proposal.index,proposal]));
+  const ops=[...existing],compiled=[],seen=new Set();
+  for(const choice of approved){
+    if(!choice?.selected)continue;
+    if(seen.has(choice.index))throw new Error('同一文字框不能被重复选择。');
+    seen.add(choice.index);
+    const proposal=byIndex.get(choice.index);
+    if(!proposal||!['text','cover'].includes(choice.mode))throw new Error('无法找到原图对应的 OCR 文字框。');
+    const box=proposal.box;
+    if(!box||![box.x,box.y,box.width,box.height].every(Number.isFinite)
+      ||box.x<0||box.y<0||box.width<=0||box.height<=0
+      ||box.x+box.width>1.000001||box.y+box.height>1.000001)
+      throw new Error('OCR 文字框坐标无效，不能执行批量处理。');
+    const operation={kind:choice.mode,x:box.x,y:box.y,width:box.width,height:box.height,color};
+    if(choice.mode==='text'){
+      const text=typeof choice.text==='string'?choice.text.trim():'';
+      if(!text||text.length>300||/[\u3400-\u9fff]/u.test(text)||!/[\u0400-\u04ff]/u.test(text))
+        throw new Error('替换文字必须是已核对的俄语，不能直接使用中文或空值。');
+      operation.text=text;
+    }
+    // Do not double-paint the same or substantially overlapping region.
+    for(const other of ops){
+      const x=Math.max(0,Math.min(other.x+other.width,operation.x+operation.width)-Math.max(other.x,operation.x));
+      const y=Math.max(0,Math.min(other.y+other.height,operation.y+operation.height)-Math.max(other.y,operation.y));
+      const overlap=x*y;
+      if(overlap>0.2*Math.min(operation.width*operation.height,other.width*other.height))
+        throw new Error('选中的文字区域互相重叠，请分开核对。');
+    }
+    ops.push(operation);compiled.push(operation);
+    if(ops.length>30)throw new Error('一张图最多允许30个编辑区域。');
+  }
+  if(!compiled.length)throw new Error('请先选择并核对至少一个文字区域。');
+  return compiled;
 }
