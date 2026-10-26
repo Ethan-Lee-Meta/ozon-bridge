@@ -7,6 +7,52 @@
   <title>商品桥 · 拼多多 → Ozon</title>
   <link rel="stylesheet" href="/styles.css">
   <link rel="stylesheet" href="/workbench.css">
+  <script>
+    // A module-graph or runtime failure happens before app.js can show its
+    // own error view. Never leave an endless spinner with no explanation.
+    (() => {
+      let reported = false;
+      const showFailure = message => {
+        if (reported) return;
+        const root = document.getElementById('app');
+        if (!root || root.getAttribute('aria-busy') !== 'true') return;
+        reported = true;
+        root.setAttribute('aria-busy', 'false');
+        root.replaceChildren();
+        const section = document.createElement('section');
+        section.className = 'fatal-error';
+        const heading = document.createElement('h2');
+        heading.textContent = '本机工作台未完成加载';
+        const description = document.createElement('p');
+        description.textContent = message;
+        const help = document.createElement('p');
+        help.textContent = '不会删除商品资料。请先重新启动本机服务，再按 Ctrl+Shift+R 强制刷新。若仍失败，请提供浏览器 F12 → Console 第一条红色错误及本机启动日志。';
+        const reload = document.createElement('button');
+        reload.type = 'button';
+        reload.className = 'button primary';
+        reload.textContent = '重新加载工作台';
+        reload.addEventListener('click', () => location.reload());
+        section.append(heading, description, help, reload);
+        root.append(section);
+        const connection = document.getElementById('connection');
+        if (connection) {
+          connection.textContent = '工作台初始化失败';
+          connection.classList.add('failed');
+        }
+      };
+      window.addEventListener('error', event => {
+        const failedScript = event.target instanceof HTMLScriptElement;
+        if (failedScript) showFailure('浏览器未能加载工作台 JavaScript 模块或依赖文件。请先检查本机版本是否完整。');
+        else showFailure('工作台脚本发生异常。请在浏览器 F12 → Console 检查具体错误。');
+      }, true);
+      window.addEventListener('unhandledrejection', () => {
+        showFailure('工作台有未处理的启动任务异常。请检查浏览器 F12 → Console。');
+      });
+      window.setTimeout(() => {
+        showFailure('启动时间超过 15 秒。可能是本机状态接口没有回应，或某个浏览器模块未能执行。');
+      }, 15000);
+    })();
+  </script>
   <script type="module" src="/app.js"></script>
 </head>
 <body>
