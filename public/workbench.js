@@ -449,6 +449,7 @@ export function installWorkbench({api,refresh,getState,getWorkflow,toast,copy,pu
           src:`/api/products/${encodeURIComponent(id)}/materials-image/${sourceSha}`,
           sourceSha,sourceHash:product.sourceHash,revision:product.revision,
           ocrRegions:editableImages.ocrRecords.find(record=>record.image_sha256===sourceSha)?.text_regions||[],
+          selectedVariant:product.source?.selected_variant||[],
           onSave:async payload=>{
             const result=await api(`/api/products/${encodeURIComponent(id)}/image-edit`,payload);
             document.querySelector('#wb-dialog')?.close();

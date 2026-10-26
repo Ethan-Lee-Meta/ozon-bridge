@@ -1,3 +1,5 @@
+import { proposeRussianOverlays, compileApprovedOverlays } from './ocr-russian-suggestions.js';
+
 // Local, deterministic editor: no remote model, no tracking, no package deps.
 // A manual selection never constitutes a visual or physical-brand approval.
 const clamp=(n,min,max)=>Math.min(max,Math.max(min,n));
@@ -52,13 +54,14 @@ export function drawImageOperations(ctx,img,operations,width,height){
     }
   }
 }
-export async function mountImageEditor(element,{src,sourceSha,sourceHash,revision,ocrRegions=[],onSave}){
+export async function mountImageEditor(element,{src,sourceSha,sourceHash,revision,ocrRegions=[],selectedVariant=[],onSave}){
   if(!element||!/^[a-f0-9]{64}$/.test(sourceSha)||!/^[a-f0-9]{64}$/.test(sourceHash))throw new Error('图片来源摘要无效');
   element.innerHTML='<p class="wb-edit-warning">实际编辑将生成新的 PNG，不会覆盖原图。只能清理广告、平台文字或明确核实的标注；不能把真实有品牌的实物修成“无品牌”或伪造参数。保存后需要重新托管和视觉审核。</p>'+
    '<div class="wb-edit-controls"><label>操作<select data-edit-kind><option value="cover">遮盖选区</option><option value="text">遮盖并替换俄语文字</option></select></label>'+
    '<label>背景颜色<input type="color" data-edit-color value="#ffffff"></label>'+
    '<label class="wb-edit-translation">替换内容<input data-edit-text maxlength="300" placeholder="Введите текст по-русски"></label></div>'+
    '<section class="wb-ocr-regions" hidden><p>OCR 定位的文字框（仅建议，须核对区域及俄语内容）：</p><div class="wb-ocr-list"></div><button type="button" class="button secondary" data-edit-apply-region disabled>使用选中的文字框</button></section>'+ 
+   '<section class="wb-batch-region-review" hidden><p class="wb-edit-warning">批量建议只使用受限词表和已有 OCR 位置；未核实参数与广告文字不预选。逐项核对俄语，预览不会保存或上架。</p><div class="wb-batch-region-list"></div><div class="wb-edit-actions"><button type="button" class="button secondary" data-batch-preview>生成批量预览（不保存）</button><button type="button" class="button secondary" data-batch-clear>清除批量预览</button></div></section>'+
    '<div class="wb-edit-canvas"><canvas aria-label="商品图片编辑区域：按住鼠标拖选需要处理的矩形"></canvas></div>'+
    '<div class="wb-edit-actions"><button type="button" class="button secondary" data-edit-undo>撤销上一块</button>'+
    '<button type="button" class="button secondary" data-edit-reset>恢复原图</button>'+
@@ -74,8 +77,60 @@ export async function mountImageEditor(element,{src,sourceSha,sourceHash,revisio
   canvas.style.width='100%';
   canvas.style.maxWidth=dims.width+'px';
   const status=element.querySelector('[role="status"]'),operations=[],regions=suggestedOcrBoxes(ocrRegions);
+  const suggestions=proposeRussianOverlays(regions,{selectedVariant});
+  let previewOperations=[];
   let dragStart=null,dragEnd=null,busy=false,highlighted=null;
   const auto=element.querySelector('.wb-ocr-regions'),regionList=auto.querySelector('.wb-ocr-list'),apply=auto.querySelector('[data-edit-apply-region]');
+  const batchSection=element.querySelector('.wb-batch-region-review'),batchList=batchSection.querySelector('.wb-batch-region-list');
+  const choices=[];
+  // Editing a row after a preview must invalidate that preview. Otherwise a
+  // stale image could be saved while the text input shows a different value.
+  const invalidateBatchPreview=()=>{
+    if(!previewOperations.length)return;
+    previewOperations=[];redraw();
+    status.textContent='候选文字或选择已改变；旧批量预览已取消，请重新点击“生成批量预览”。';
+  };
+  element.querySelector('[data-edit-color]').addEventListener('input',invalidateBatchPreview);
+  if(suggestions.length){
+    batchSection.hidden=false;
+    for(const proposal of suggestions){
+      const row=document.createElement('div');row.className='wb-batch-region';
+      const checkbox=document.createElement('input');checkbox.type='checkbox';
+      checkbox.checked=proposal.status==='source_matched'&&typeof regions[proposal.index]?.confidence==='number'&&regions[proposal.index].confidence>=0.75;
+      const label=document.createElement('label');label.className='wb-batch-region-source';
+      label.append(checkbox,document.createTextNode('OCR：'+proposal.sourceText));
+      const hint=document.createElement('p');hint.className='wb-batch-reason';hint.textContent=proposal.reason;
+      const mode=document.createElement('select');mode.setAttribute('aria-label','处理方式');
+      for(const [value,labelText]of [['text','替换俄文'],['cover','仅遮盖']]){
+        const option=document.createElement('option');option.value=value;option.textContent=labelText;mode.append(option);
+      }
+      mode.value=proposal.mode==='cover'?'cover':'text';
+      const translation=document.createElement('input');translation.type='text';
+      translation.maxLength=300;translation.value=proposal.candidate;translation.placeholder='输入已核对的俄语文字';
+      translation.setAttribute('aria-label','俄语替换文字');
+      const toggle=()=>{translation.disabled=mode.value==='cover';};
+      mode.addEventListener('change',()=>{toggle();invalidateBatchPreview();});toggle();
+      checkbox.addEventListener('change',invalidateBatchPreview);
+      translation.addEventListener('input',invalidateBatchPreview);
+      row.append(label,hint,mode,translation);batchList.append(row);
+      choices.push({proposal,checkbox,mode,translation});
+    }
+  }
+  element.querySelector('[data-batch-preview]').addEventListener('click',()=>{
+    if(busy)return;
+    try{
+      const color=element.querySelector('[data-edit-color]').value;
+      previewOperations=compileApprovedOverlays(suggestions,choices.map(({proposal,checkbox,mode,translation})=>({
+        index:proposal.index,selected:checkbox.checked,mode:mode.value,text:translation.value
+      })),{color,existing:operations});
+      highlighted=null;apply.disabled=true;redraw();
+      status.textContent='批量预览 '+previewOperations.length+' 个区域已生成；请核对遮盖及俄语排版，满意后再点保存。';
+    }catch(error){status.textContent='批量预览未更新：'+error.message;}
+  });
+  element.querySelector('[data-batch-clear]').addEventListener('click',()=>{
+    previewOperations=[];redraw();
+    status.textContent='批量预览已清除，未保存任何图片。';
+  });
   if(regions.length){
     auto.hidden=false;
     for(const [index,region] of regions.entries()){
@@ -95,6 +150,7 @@ export async function mountImageEditor(element,{src,sourceSha,sourceHash,revisio
     const text=element.querySelector('[data-edit-text]').value.trim();
     if(kind==='text'&&!text)throw new Error('请填写核对过的俄语替换文本，不会自动把中文当俄语。');
     if(operations.length>=30)throw new Error('一张图片最多30个编辑区域');
+    if(operations.length+previewOperations.length>=30)throw new Error('一张图片最多30个区域');
     operations.push({kind,...box,color,...(kind==='text'?{text}:{})});
     highlighted=null;apply.disabled=true;
   }
@@ -105,7 +161,7 @@ export async function mountImageEditor(element,{src,sourceSha,sourceHash,revisio
     redraw();
   });
   const redraw=()=>{
-    drawImageOperations(ctx,img,operations,canvas.width,canvas.height);
+    drawImageOperations(ctx,img,[...operations,...previewOperations],canvas.width,canvas.height);
     if(highlighted){
       ctx.save();ctx.lineWidth=Math.max(2,canvas.width/400);
       ctx.strokeStyle='#f59e0b';ctx.setLineDash([8,5]);
@@ -118,7 +174,7 @@ export async function mountImageEditor(element,{src,sourceSha,sourceHash,revisio
         Math.abs(dragEnd.x-dragStart.x),Math.abs(dragEnd.y-dragStart.y));
       ctx.restore();
     }
-    status.textContent='已编辑 '+operations.length+' 个区域 · 输出 '+canvas.width+'×'+canvas.height+' PNG · 未通过视觉审核';
+    status.textContent='手工 '+operations.length+' 个、批量预览 '+previewOperations.length+' 个区域 · 输出 '+canvas.width+'×'+canvas.height+' PNG · 未通过视觉审核';
   };
   const coord=event=>{
     const rect=canvas.getBoundingClientRect();
@@ -141,18 +197,18 @@ export async function mountImageEditor(element,{src,sourceSha,sourceHash,revisio
     dragStart=null;dragEnd=null;redraw();
   });
   canvas.addEventListener('pointercancel',()=>{dragStart=null;dragEnd=null;redraw();});
-  element.querySelector('[data-edit-undo]').addEventListener('click',()=>{operations.pop();redraw();});
-  element.querySelector('[data-edit-reset]').addEventListener('click',()=>{operations.length=0;highlighted=null;apply.disabled=true;redraw();});
+  element.querySelector('[data-edit-undo]').addEventListener('click',()=>{if(previewOperations.length)previewOperations.pop();else operations.pop();redraw();});
+  element.querySelector('[data-edit-reset]').addEventListener('click',()=>{operations.length=0;previewOperations=[];highlighted=null;apply.disabled=true;redraw();});
   element.querySelector('[data-edit-save]').addEventListener('click',async()=>{
     if(busy)return;
-    if(!operations.length){status.textContent='尚未选择编辑区域，请先在图上拖选。';return;}
+    if(!operations.length&&!previewOperations.length){status.textContent='尚未选择编辑区域，请先确认候选区域或在图上拖选。';return;}
     busy=true;const button=element.querySelector('[data-edit-save]');button.disabled=true;
     try{
       // A fresh redraw guarantees the selection rectangle never enters the saved image.
-      drawImageOperations(ctx,img,operations,canvas.width,canvas.height);
+      drawImageOperations(ctx,img,[...operations,...previewOperations],canvas.width,canvas.height);
       const content_base64=canvas.toDataURL('image/png').split(',')[1];
       await onSave({source_hash:sourceHash,source_sha256:sourceSha,revision,
-        operations:operations.map(op=>({...op})),content_base64});
+        operations:[...operations,...previewOperations].map(op=>({...op})),content_base64});
       status.textContent='已保存新的本地 PNG；图片仍需重新托管和审核。';
     }catch(error){status.textContent='未保存：'+error.message;}
     finally{busy=false;button.disabled=false;redraw();}
