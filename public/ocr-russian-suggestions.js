@@ -21,7 +21,7 @@ const materials=new Map([
 ]);
 const units=new Map([['mm','мм'],['cm','см'],['m','м'],['ml','мл'],['l','л'],['kg','кг'],['g','г'],
   ['毫米','мм'],['厘米','см'],['米','м'],['毫升','мл'],['升','л'],['千克','кг'],['克','г']]);
-const promotional=/(?:拼多多|淘宝|天猫|京东|旗舰店|官方店|客服|微信|二维码|包邮|免运费|退货|退款|无理由|保修|质保|发货|到货|售后|加微信|私信|领取|赠品|送礼|扫码|联系电话|shop|wechat|whatsapp|free\s+shipping|free\s+return)/iu;
+const promotional=/(?:拼多多|淘宝|天猫|京东|旗舰店|官方店|客服|微信|二维码|包邮|免运费|退货|退款|无理由|保修|质保|发货|到货|售后|加微信|私信|领取|赠品|送礼|扫码|联系电话|shop|ozon|wechat|whatsapp|free\s+shipping|free\s+return)/iu;
 const formatForMatch=text=>String(text||'').normalize('NFKC').toLowerCase().replace(/[\s:：,，()（）+＋\-_/\\]/g,'').replace(/[×*]/g,'x');
 function translateValue(value,type){
   const raw=value.trim().replace(/\s+/g,' ');
@@ -94,7 +94,7 @@ export function compileApprovedOverlays(proposals,approved,{color='#ffffff',exis
     const operation={kind:choice.mode,x:box.x,y:box.y,width:box.width,height:box.height,color};
     if(choice.mode==='text'){
       const text=typeof choice.text==='string'?choice.text.trim():'';
-      if(!text||text.length>300||/[\u3400-\u9fff]/u.test(text)||!/[\u0400-\u04ff]/u.test(text))
+      if(!text||text.length>300||/[\u0000-\u001f\u007f]/u.test(text)||/[\u3400-\u9fff]/u.test(text)||!/[\u0400-\u04ff]/u.test(text))
         throw new Error('替换文字必须是已核对的俄语，不能直接使用中文或空值。');
       operation.text=text;
     }
