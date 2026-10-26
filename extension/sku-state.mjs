@@ -69,7 +69,7 @@ export function inspectPddPageSkuState() {
         const entry={selection}, sid=sku.sku_id??sku.skuId;
         if((typeof sid==='number'||typeof sid==='string')&&/^\d{1,50}$/.test(String(sid)))entry.source_sku_id=String(sid);
         const image=sku.sku_img||sku.skuImg||sku.thumb_url||sku.thumbUrl||'';
-        if(typeof image==='string'&&image.length<2048){try{const url=new URL(image,current.href);if(['http:','https:'].includes(url.protocol)&&!url.username&&!url.password&&!url.port)entry.image=url.href;}catch{}}
+        if(typeof image==='string'&&image.trim()&&image.length<2048){try{const url=new URL(image,current.href);if(['http:','https:'].includes(url.protocol)&&!url.username&&!url.password&&!url.port)entry.image=url.href;}catch{}}
         for(const field of ['group_price','normal_price','sku_price'])if((typeof sku[field]==='number'||typeof sku[field]==='string')&&/^\d+(?:\.\d+)?$/.test(String(sku[field]))){entry.price_evidence={field,raw:String(sku[field])};break;}
         if(Number.isSafeInteger(sku.quantity)&&sku.quantity>=0)entry.stock_evidence={field:'quantity',raw:sku.quantity};
         combinations.push(entry);
