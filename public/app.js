@@ -202,18 +202,41 @@ async function openMaterials(id) {
   $('#materials-body').innerHTML = `<p class="section-description">${esc(productLabel(state.products.find(p=>p.id===id)))} · 当前来源摘要 <code>${esc(record.source_hash)}</code></p><div class="actions"><button type="button" class="button primary small" data-action="download-source-package" data-id="${esc(id)}">一键下载完整资料包 ZIP</button><a class="button secondary small" href="/api/products/${encodeURIComponent(id)}/source-package.json" download>下载同格式 JSON 资料</a></div>${convertedPreview}<section class="editor-section"><h3>采集文字与规格</h3><h4>${esc(record.source?.title || '未命名商品')}</h4><p class="materials-text">${esc(record.source?.description || '未采集文字介绍')}</p><ul>${(record.source?.specs || []).map(spec=>`<li>${esc(spec)}</li>`).join('')}</ul><p class="form-help">来源价格：${esc(record.source?.price || '未记录')}。采购链接仅作本机追溯，不进入销售文案。</p></section>${record.supplemental?.description?`<section class="editor-section"><h3>补充介绍</h3><p class="materials-text">${esc(record.supplemental.description)}</p></section>`:''}<section class="editor-section"><h3>来源与补充图片</h3>${record.manifest?.missing?.length?`<div class="notice warning">${record.manifest.missing.length} 张图缺失：${esc(record.manifest.missing.map(i=>i.reason).join('；'))}</div>`:''}<div class="materials-images">${renderImages(sourceImages)}</div></section><section class="editor-section"><h3>图片文字识别与校正</h3><div class="notice blue">支持本机 OCR 与 Codex 视觉复核。点击商品卡片的“识别图片文字”运行本机引擎；原始识别不等于已经校正或发布审核通过。原始识别文本仅供核对；需过滤平台、店铺、品牌及无法兑现的宣传后再生成销售文案。</div>${textRecords.length?textRecords.map(item=>`<article class="image-text-record"><p class="form-help">${esc(item.image_sha256 || '')} · ${esc(item.language || '')} · ${esc(item.method || '')} · ${esc(dateLabel(item.checked_at))}</p><label>原始识别文字<pre class="materials-text">${esc(item.raw_text || '未记录')}</pre></label><label>校正后文字<pre class="materials-text">${esc(item.corrected_text || '未记录')}</pre></label>${item.findings?.length?`<div class="notice warning">${esc(item.findings.join('；'))}</div>`:''}</article>`).join(''):'<p class="section-description">待识别。将完整资料包交给 Codex，输出 product-image-text 记录后即可在此查看。</p>'}</section>${record.conversion?`<details class="materials-details"><summary>查看俄语转换内容 JSON</summary><pre class="json-result">${esc(json(record.conversion))}</pre></details>`:''}${record.notes?`<details class="materials-details"><summary>查看转换依据与复核记录</summary><pre class="materials-text">${esc(typeof record.notes==='string'?record.notes:json(record.notes))}</pre></details>`:''}`;
 }
 
+let refreshSerial=0;
 async function refresh(renderNow = true) {
-  const response = await fetch('/api/state', {cache:'no-store', credentials:'same-origin'});
-  if (!response.ok) throw new Error(`无法连接本机服务（${response.status}）`);
-  const data = await response.json();
-  const workflowResponse = await fetch('/api/workflow', {cache:'no-store',credentials:'same-origin'});
-  if (workflowResponse.ok) workflowState = await workflowResponse.json();
-  state = {...state, ...data, products:data.products || [], batches:data.batches || [], jobs:data.jobs || [], settings:data.settings || {}};
-  selected = new Set([...selected].filter(id => state.products.some(product => product.id === id && !product.archivedFromWorkbench)));
-  $('#connection').textContent = `本机服务已连接${state.settings.port ? ' · ' + state.settings.port : ''}`;
+  const serial=++refreshSerial;
+  // The core inventory is the only critical dependency for first paint.
+  // /api/workflow probes external OCR/Codex and must not block the workspace.
+  const response=await fetch('/api/state',{
+    cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(12000)
+  });
+  if(!response.ok)throw new Error('无法连接本机服务（'+response.status+'）');
+  const data=await response.json();
+  if(serial!==refreshSerial)return state;
+  state={...state,...data,products:data.products||[],batches:data.batches||[],
+    jobs:data.jobs||[],settings:data.settings||{}};
+  selected=new Set([...selected].filter(id=>state.products.some(product=>product.id===id&&!product.archivedFromWorkbench)));
+  $('#connection').textContent='本机服务已连接'+(state.settings.port?' · '+state.settings.port:'');
   $('#connection').classList.remove('failed');
-  $('#nav-count').textContent = state.products.filter(product=>!product.archivedFromWorkbench).length;
-  if (renderNow) render();
+  $('#nav-count').textContent=state.products.filter(product=>!product.archivedFromWorkbench).length;
+  if(renderNow)render();
+  // Nonessential capabilities load after the actual product UI is visible.
+  // An unresponsive CLI check or failed optional API cannot strand the user
+  // at "正在打开本机工作台…". Avoid redraw while forms are being edited.
+  void fetch('/api/workflow',{
+    cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(12000)
+  }).then(async workflowResponse=>{
+    if(!workflowResponse.ok)throw Error('附加能力状态暂时不可用（'+workflowResponse.status+'）');
+    return workflowResponse.json();
+  }).then(workflow=>{
+    if(serial!==refreshSerial)return;
+    workflowState=workflow;
+    const idle=!document.activeElement||document.activeElement===document.body||
+      document.activeElement===document.documentElement;
+    if(renderNow&&idle&&!document.querySelector('dialog[open]'))render();
+  }).catch(error=>{
+    console.warn('OCR/Codex/采集状态检查未完成，商品工作台仍可使用：',error?.message||error);
+  });
   return state;
 }
 
