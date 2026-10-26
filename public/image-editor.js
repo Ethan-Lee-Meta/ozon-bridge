@@ -63,7 +63,7 @@ export function drawImageOperations(ctx,img,operations,width,height){
     }
   }
 }
-export async function mountImageEditor(element,{src,sourceSha,sourceHash,revision,ocrRegions=[],selectedVariant=[],onSave}){
+export async function mountImageEditor(element,{src,sourceSha,sourceHash,revision,ocrRegions=[],selectedVariant=[],aiStatus={configured:false},onAiPreview,onAiApply,onSave}){
   if(!element||!/^[a-f0-9]{64}$/.test(sourceSha)||!/^[a-f0-9]{64}$/.test(sourceHash))throw new Error('图片来源摘要无效');
   element.innerHTML='<p class="wb-edit-warning">实际编辑将生成新的 PNG，不会覆盖原图。只能清理广告、平台文字或明确核实的标注；不能把真实有品牌的实物修成“无品牌”或伪造参数。保存后需要重新托管和视觉审核。</p>'+
    '<div class="wb-edit-controls"><label>操作<select data-edit-kind><option value="cover">纯色遮盖</option><option value="text">纯色背景＋俄文</option><option value="repair">修复平滑背景</option><option value="repair-text">修复平滑背景＋俄文</option></select></label>'+
@@ -76,6 +76,15 @@ export async function mountImageEditor(element,{src,sourceSha,sourceHash,revisio
    '<div class="wb-edit-actions"><button type="button" class="button secondary" data-edit-undo>撤销上一块</button>'+
    '<button type="button" class="button secondary" data-edit-reset>恢复原图</button>'+
    '<button type="button" class="button primary" data-edit-save>保存为待审核成品图</button></div>'+
+   '<section class="wb-ai-image-panel"><p class="wb-edit-warning">可选付费 AI 局部修复：整张真实来源图片及透明选区将发送到外部图像服务。可能按次计费，生成的结果必须核对商品外观、品牌、规格及俄语。只有再次确认才保存；不会自动上架。</p>'+
+   '<button class="button secondary" type="button" data-ai-preview '+(aiStatus.configured?'':'disabled')+'>付费生成 AI 修图预览</button>'+
+   (aiStatus.configured?'':'<p>尚未配置 OPENAI_API_KEY，按钮保持禁用；不产生费用。</p>')+
+   '<div class="wb-ai-output" hidden><p><strong>AI 结果尚未保存：请与上方原图逐项比较。</strong></p><img alt="AI 修图预览，未保存或审核" />'+
+   '<div class="wb-ai-checklist"><label><input type="checkbox" data-ai-review>商品外观、颜色、结构与原图一致</label>'+
+   '<label><input type="checkbox" data-ai-review>实物品牌、型号、尺寸、包装和配件没有被误改</label>'+
+   '<label><input type="checkbox" data-ai-review>俄语文字正确、没有虚假功能或发退货承诺</label></div><div class="wb-edit-actions">'+
+   '<button type="button" class="button primary" data-ai-apply disabled>确认保存为待审核成品图</button>'+
+   '<button type="button" class="button secondary" data-ai-dismiss>不保存此结果</button></div></div></section>'+
    '<p class="wb-edit-status" role="status">加载已验证的本地图片…</p>';
   const canvas=element.querySelector('canvas'),ctx=canvas.getContext('2d');
   if(!ctx)throw new Error('当前浏览器不支持 Canvas 图片编辑');
@@ -89,6 +98,8 @@ export async function mountImageEditor(element,{src,sourceSha,sourceHash,revisio
   const status=element.querySelector('[role="status"]'),operations=[],regions=suggestedOcrBoxes(ocrRegions);
   const suggestions=proposeRussianOverlays(regions,{selectedVariant});
   let previewOperations=[];
+  let discardAIIfAvailable=()=>{};
+  let aiSelectionEpoch=0;
   let dragStart=null,dragEnd=null,busy=false,highlighted=null;
   const auto=element.querySelector('.wb-ocr-regions'),regionList=auto.querySelector('.wb-ocr-list'),apply=auto.querySelector('[data-edit-apply-region]');
   const batchSection=element.querySelector('.wb-batch-region-review'),batchList=batchSection.querySelector('.wb-batch-region-list');
@@ -96,6 +107,7 @@ export async function mountImageEditor(element,{src,sourceSha,sourceHash,revisio
   // Editing a row after a preview must invalidate that preview. Otherwise a
   // stale image could be saved while the text input shows a different value.
   const invalidateBatchPreview=()=>{
+    discardAIIfAvailable();
     if(!previewOperations.length)return;
     previewOperations=[];redraw();
     status.textContent='候选文字或选择已改变；旧批量预览已取消，请重新点击“生成批量预览”。';
@@ -135,13 +147,13 @@ export async function mountImageEditor(element,{src,sourceSha,sourceHash,revisio
       })),{color,existing:operations});
       for(const item of next)if(['repair','repair-text'].includes(item.kind))
         validateRepairPixelBox(item,canvas.width,canvas.height);
-      previewOperations=next;
+      discardAIIfAvailable();previewOperations=next;
       highlighted=null;apply.disabled=true;redraw();
       status.textContent='批量预览 '+previewOperations.length+' 个区域已生成；请核对遮盖及俄语排版，满意后再点保存。';
     }catch(error){status.textContent='批量预览未更新：'+error.message;}
   });
   element.querySelector('[data-batch-clear]').addEventListener('click',()=>{
-    previewOperations=[];redraw();
+    discardAIIfAvailable();previewOperations=[];redraw();
     status.textContent='批量预览已清除，未保存任何图片。';
   });
   if(regions.length){
@@ -165,6 +177,7 @@ export async function mountImageEditor(element,{src,sourceSha,sourceHash,revisio
     if(['repair','repair-text'].includes(kind))validateRepairPixelBox(box,canvas.width,canvas.height);
     if(operations.length>=30)throw new Error('一张图片最多30个编辑区域');
     if(operations.length+previewOperations.length>=30)throw new Error('一张图片最多30个区域');
+    discardAIIfAvailable();
     operations.push({kind,...box,color,...(['text','repair-text'].includes(kind)?{text}:{})});
     highlighted=null;apply.disabled=true;
   }
@@ -211,8 +224,76 @@ export async function mountImageEditor(element,{src,sourceSha,sourceHash,revisio
     dragStart=null;dragEnd=null;redraw();
   });
   canvas.addEventListener('pointercancel',()=>{dragStart=null;dragEnd=null;redraw();});
-  element.querySelector('[data-edit-undo]').addEventListener('click',()=>{if(previewOperations.length)previewOperations.pop();else operations.pop();redraw();});
-  element.querySelector('[data-edit-reset]').addEventListener('click',()=>{operations.length=0;previewOperations=[];highlighted=null;apply.disabled=true;redraw();});
+  element.querySelector('[data-edit-undo]').addEventListener('click',()=>{discardAIIfAvailable();if(previewOperations.length)previewOperations.pop();else operations.pop();redraw();});
+  element.querySelector('[data-edit-reset]').addEventListener('click',()=>{discardAIIfAvailable();operations.length=0;previewOperations=[];highlighted=null;apply.disabled=true;redraw();});
+  // Generate an alpha mask from the original pixel geometry; clear alpha only
+  // in selected text rectangles. The original verified bytes are sent from the
+  // server, never accepted from browser-supplied third-party URLs.
+  const makeMask=selected=>{
+    const width=img.naturalWidth,height=img.naturalHeight;
+    if(width>4096||height>4096||width*height>12*1024*1024)
+      throw new Error('原图像素过大，AI 遮罩暂不支持此尺寸；请改用本机修图。');
+    const result=document.createElement('canvas');result.width=width;result.height=height;
+    const context=result.getContext('2d');
+    if(!context)throw new Error('浏览器不能生成带透明通道的 PNG 遮罩。');
+    context.fillStyle='#ffffff';context.fillRect(0,0,width,height);
+    for(const op of selected){
+      const x=Math.floor(op.x*width),y=Math.floor(op.y*height);
+      const right=Math.ceil((op.x+op.width)*width),bottom=Math.ceil((op.y+op.height)*height);
+      context.clearRect(x,y,right-x,bottom-y);
+    }
+    const png=result.toDataURL('image/png').split(',')[1];
+    if(!png||png.length>5.6*1024*1024)throw new Error('遮罩 PNG 超过4 MB，请减少区域或使用本机模式。');
+    return png;
+  };
+  const aiPanel=element.querySelector('.wb-ai-output');
+  const aiImage=aiPanel.querySelector('img');
+  const checks=[...aiPanel.querySelectorAll('[data-ai-review]')],applyAI=aiPanel.querySelector('[data-ai-apply]');
+  const toggleSave=()=>{applyAI.disabled=!aiPreviewId||!checks.every(input=>input.checked)||busy;};
+  for(const input of checks)input.addEventListener('change',toggleSave);
+  let aiPreviewId=null;
+  const discardAi=()=>{aiPreviewId=null;aiPanel.hidden=true;aiImage.removeAttribute('src');for(const input of checks)input.checked=false;toggleSave();};
+  discardAIIfAvailable=()=>{aiSelectionEpoch++;discardAi();};
+  element.querySelector('[data-ai-dismiss]').addEventListener('click',()=>{
+    discardAi();status.textContent='已放弃 AI 修图预览；原始图片和草稿没有改变，已发起的 API 调用仍可能计费。';
+  });
+  element.querySelector('[data-ai-preview]').addEventListener('click',async()=>{
+    if(busy||!onAiPreview)return;
+    const selected=[...operations,...previewOperations];
+    if(!selected.length){status.textContent='请先确认要交给 AI 修复的真实文字选区。';return;}
+    if(selected.length>12){status.textContent='每次 AI 修复最多12个选区，请分批处理。';return;}
+    // Consent must be a direct click, not a scheduled/background request.
+    if(!confirm('将这张实际商品图片及指定文字区域发送给外部 OpenAI 图像 API，并可能产生费用。生成结果仅供预览，不会自动保存。确定本次付费调用吗？'))return;
+    busy=true;const button=element.querySelector('[data-ai-preview]');button.disabled=true;
+    discardAi();const requestEpoch=aiSelectionEpoch;status.textContent='正在提交明确授权的 AI 修图请求；结果可能计费，不会自动重试。';
+    try{
+      const mask_base64=makeMask(selected);
+      const result=await onAiPreview({
+        source_hash:sourceHash,source_sha256:sourceSha,revision,
+        operations:selected.map(({kind,x,y,width,height,text})=>({kind,x,y,width,height,...(text?{text}:{})})),
+        mask_base64,confirm:'PAID_IMAGE_EDIT'
+      });
+      if(requestEpoch!==aiSelectionEpoch){status.textContent='选区在 AI 请求期间已改变；旧结果不会被误保存。付费请求可能已经计费。';return;}
+      aiPreviewId=result.preview_id;
+      aiImage.src='data:image/png;base64,'+result.image_base64;
+      aiPanel.hidden=false;
+      toggleSave();
+      status.textContent='AI 修图预览已生成（可能已计费）；尚未保存。'+
+        (result.width!==img.naturalWidth||result.height!==img.naturalHeight?' 图像尺寸与原图不同，须重点检查构图和边缘。':'')+
+        ' 请比较原图、颜色、尺寸、品牌和文字。';
+    }catch(error){status.textContent='AI 修图请求未完成：'+error.message+'；不确定时请先查账单，不要重复提交。';}
+    finally{busy=false;button.disabled=false;}
+  });
+  element.querySelector('[data-ai-apply]').addEventListener('click',async()=>{
+    if(busy||!aiPreviewId||!onAiApply||!checks.every(input=>input.checked))return;
+    if(!confirm('已检查 AI 结果的实物、品牌、颜色、规格及俄语文字，确认保存为待审核图片？保存后仍需重新托管和正式审核。'))return;
+    busy=true;const button=element.querySelector('[data-ai-apply]');button.disabled=true;
+    try{
+      await onAiApply({preview_id:aiPreviewId,confirm:'SAVE_AI_EDIT'});
+      discardAi();status.textContent='已保存 AI 成品，旧视觉审核和托管失效；仍需逐张人工审查。';
+    }catch(error){status.textContent='AI 预览保存失败：'+error.message;}
+    finally{busy=false;button.disabled=false;}
+  });
   element.querySelector('[data-edit-save]').addEventListener('click',async()=>{
     if(busy)return;
     if(!operations.length&&!previewOperations.length){status.textContent='尚未选择编辑区域，请先确认候选区域或在图上拖选。';return;}

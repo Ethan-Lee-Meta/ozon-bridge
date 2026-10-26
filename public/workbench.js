@@ -445,11 +445,20 @@ export function installWorkbench({api,refresh,getState,getWorkflow,toast,copy,pu
         if(!product||product.sourceHash!==editableImages.source_hash)throw new Error('来源已变化，请重新打开图片。');
         document.querySelector('#wb-dialog')?.close();
         dialog('本机图片编辑 · 选区遮盖及俄语文字',`<div id="wb-image-editor"></div>`);
+        const aiStatus=await api('/api/ai-image-status',undefined,'GET');
         await mountImageEditor(document.querySelector('#wb-image-editor'),{
-          src:`/api/products/${encodeURIComponent(id)}/materials-image/${sourceSha}`,
+          aiStatus,src:`/api/products/${encodeURIComponent(id)}/materials-image/${sourceSha}`,
           sourceSha,sourceHash:product.sourceHash,revision:product.revision,
           ocrRegions:editableImages.ocrRecords.find(record=>record.image_sha256===sourceSha)?.text_regions||[],
           selectedVariant:product.source?.selected_variant||[],
+          onAiPreview:async payload=>api(`/api/products/${encodeURIComponent(id)}/ai-image-preview`,payload),
+          onAiApply:async payload=>{
+            const result=await api(`/api/products/${encodeURIComponent(id)}/ai-image-apply`,payload);
+            document.querySelector('#wb-dialog')?.close();
+            await refresh();
+            toast('AI 修图已保存为待审核 PNG；旧图片托管与视觉审核失效。','success');
+            return result;
+          },
           onSave:async payload=>{
             const result=await api(`/api/products/${encodeURIComponent(id)}/image-edit`,payload);
             document.querySelector('#wb-dialog')?.close();
