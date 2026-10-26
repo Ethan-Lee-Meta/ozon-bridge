@@ -376,7 +376,9 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
               reused.push(existed);continue;
             }
             if(prior.length+created.length>=20)throw new InputError('每个货源最多创建20个销售变体。');
-            const variantSource=normalizeSource({...parent.source,selected_variant:entry.selection,ozon_variant:{axis:plan.axis,axis_label:plan.axis_label,value:entry.ozon_value,family_key:familyKey,notes:plan.notes,...(plan.attribute_id?{attribute_id:plan.attribute_id}:{})}});
+            const selectedSku=(parent.source.sku_combinations||[]).find(row=>JSON.stringify(row.selection)===JSON.stringify(entry.selection));
+             const images=selectedSku?.image?[selectedSku.image,...parent.source.images.filter(url=>url!==selectedSku.image)].slice(0,40):parent.source.images;
+             const variantSource=normalizeSource({...parent.source,images,selected_variant:entry.selection,ozon_variant:{axis:plan.axis,axis_label:plan.axis_label,value:entry.ozon_value,family_key:familyKey,notes:plan.notes,...(plan.attribute_id?{attribute_id:plan.attribute_id}:{})}});
             const id=randomUUID(),productNo=state.settings.nextProductNo++,createdAt=now();
             const item={id,productNo,source:variantSource,sourceHash:effectiveSourceHash(variantSource,parent.supplemental,parent.listingContext),variantParentId:parent.id,variantFamilyKey:familyKey,draft:null,contentReview:null,status:'collected',sample:false,errors:[],taskId:null,revision:1,createdAt,updatedAt:createdAt,
               ...(parent.supplemental?{supplemental:structuredClone(parent.supplemental)}:{}),
