@@ -469,3 +469,33 @@ test('local OCR text rectangles survive image-text storage and materials API for
   assert.equal(other.status,200);
   assert.equal(other.data.publish_ready,false,'OCR rectangles do not automatically approve images');
 });
+
+
+test('legacy local OCR text gains location boxes once without replacing corrections or repeating work',async t=>{
+  let calls=0;
+  const f=await fixture(t,{ocrOptions:{capability:{available:true,engine:'test'},runner:async()=>{
+    calls++;return {text:'原文 500 ml',languages:['zh-Hans'],regions:[{
+      text:'原文 500 ml',x:0.2,y:0.25,width:0.4,height:0.1,confidence:0.92
+    }]};
+  }}});
+  const p=await f.capture();
+  assert.equal((await f.request('/api/products/'+p.id+'/prepare',{})).status,200);
+  await f.app.workflow.waitForIdle();
+  assert.equal(calls,1);
+  await f.app.store.transact(state=>{
+    const r=state.products[0].imageText.records[0];
+    r.corrected_text='人工已经校正的参数';
+    delete r.text_regions; // Simulate pre-upgrade OCR record.
+  });
+  assert.equal((await f.request('/api/products/'+p.id+'/ocr',{})).status,200);
+  await f.app.workflow.waitForIdle();
+  const record=f.app.store.state.products[0].imageText.records[0];
+  assert.equal(record.corrected_text,'人工已经校正的参数');
+  assert.equal(record.raw_text,'原文 500 ml');
+  assert.equal(record.text_regions.length,1);
+  assert.equal(record.text_regions[0].y,0.25);
+  assert.equal(calls,2);
+  assert.equal((await f.request('/api/products/'+p.id+'/ocr',{})).status,200);
+  await f.app.workflow.waitForIdle();
+  assert.equal(calls,2,'current version contains checked region metadata and should reuse it');
+});
