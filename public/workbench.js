@@ -176,7 +176,22 @@ function productCard(p,wf,allProducts=[]){
   ${busy?`<div class="wb-progress"><span class="spinner"></span>${esc(busy.message)}</div>`:''}${issueCount?`<details class="wb-issues"><summary>${issueCount} 项需要处理 · 按阶段查看修复入口</summary><div class="wb-issues-note">这是草稿待补资料，不等于 Ozon 平台报错。修复后需重新检查草稿，不能仅删除提示文字。</div><ul>${problems.map(item=>`<li class="wb-issue"><strong>程序提示</strong><p>${esc(item.raw)}</p></li>`).join('')}${missing.map(item=>`<li class="wb-issue"><strong>${esc(item.stage)}</strong><p class="wb-issue-description">${esc(item.raw)}</p><p class="wb-issue-guidance">${esc(item.hint)}</p>${issueAction(item,p.id)}</li>`).join('')}</ul></details>`:''}
   <div class="wb-product-actions">${!published&&!p.variantParentId?btn('variant',p.variantSourceOnly?'添加更多销售规格':'选择多个销售规格',p.id,variantChosen?'secondary':'primary'):''}${busy?'<button class="button primary" disabled>任务进行中…</button>':main}<button class="button secondary" data-action="view-materials" data-id="${esc(p.id)}">查看全部资料</button><button class="row-link" data-action="download-source-package" data-id="${esc(p.id)}">下载 ZIP ↓</button></div>
   <div class="wb-product-management">${busy?'<span class="wb-deletion-disabled">任务进行中，暂不可删除</span>':published||p.variantSourceOnly?btn('product-archive','移出工作区',p.id,'danger-text'):btn('product-delete','删除商品',p.id,'danger-text')}</div>
-  <details class="wb-more"><summary>更多操作与高级资料</summary><div class="wb-more-actions">${!published&&!p.variantSourceOnly?`${btn('ocr','识别图片文字',p.id)}${btn('handoff','复制 Codex 任务',p.id)}${btn('automatic','自动转换并导回',p.id)}${btn('host','托管转换图片',p.id)}`:''}<button class="button secondary" data-action="edit" data-id="${p.id}">编辑 / 审核</button><button class="button secondary" data-action="listing-context" data-id="${p.id}">采购与适配</button>${p.status==='imported'?`${btn('stock','设置仓库库存',p.id)}${p.stockOperation?.status==='unknown'?btn('stock-reconcile','核对上次库存操作',p.id):''}${btn('status','查询平台状态',p.id)}`:''}</div>${p.publication?`<pre class="wb-json">${esc(JSON.stringify(p.publication.summary,null,2))}</pre>`:''}</details></article>`;
+  <details class="wb-more"><summary>更多操作与高级资料</summary><div class="wb-more-actions">${!published&&!p.variantSourceOnly?`${btn('ocr','识别图片文字',p.id)}${btn('handoff','复制 Codex 任务',p.id)}${btn('automatic','自动转换并导回',p.id)}${btn('host','托管转换图片',p.id)}`:''}<button class="button secondary" data-action="edit" data-id="${p.id}">编辑 / 审核</button><button class="button secondary" data-action="listing-context" data-id="${p.id}">采购与适配</button>${btn('image-plan','图片处理清单',p.id)}${!published&&!p.variantSourceOnly&&wf.media?.configured?btn('pipeline-host','AI 转换并托管图片',p.id):''}${p.status==='imported'?`${btn('stock','设置仓库库存',p.id)}${p.stockOperation?.status==='unknown'?btn('stock-reconcile','核对上次库存操作',p.id):''}${btn('status','查询平台状态',p.id)}`:''}</div>${p.publication?`<pre class="wb-json">${esc(JSON.stringify(p.publication.summary,null,2))}</pre>`:''}</details></article>`;
+}
+const imageOperationLabels={
+  recognize_text:'补充图片文字识别',translate_chinese_to_russian:'将中文替换为自然俄语',
+  remove_or_verify_platform_or_shop:'去除店铺、平台或联系方式',remove_or_verify_shipping_or_returns:'清理发货、包邮或退货宣传',
+  resolve_ocr_findings:'核对并处理 OCR 发现的问题',verify_sku_fitment:'核实该图确实对应本销售规格',
+  check_brand_and_visual_content:'逐张检查品牌、标识、实物和整体画面'
+};
+export function renderImageWorkPlan(plan){
+  const items=plan.items||[],missing=plan.missing||[];
+  return `<p class="wb-sku-footnote">来源摘要：${esc(plan.source_hash||'')}。此清单只用于安排文字翻译、修图和视觉检查，不能证明图片已修改或符合 Ozon 发布要求。</p>
+    <p><strong>识别到 ${items.length} 张待检查图片</strong> · 有 ${missing.length} 项下载/来源问题 · 视觉审核尚未完成</p>
+    ${items.map((item,index)=>`<details class="wb-issues" open><summary>图片 ${index+1} · ${esc(item.sku_relevance==='selected_sku'?'当前 SKU 专属':'共享/待核实')} · ${item.text_recorded?'已有 OCR':'待 OCR'}</summary>
+      <p class="wb-sku-footnote">SHA-256：${esc(item.sha256)}</p><ul>${(item.actions||[]).map(action=>`<li>${esc(imageOperationLabels[action]||action)}</li>`).join('')}</ul>
+      <p class="wb-sku-footnote">尚未通过最终图片视觉审核；完成编辑后仍需核对成品和托管地址。</p></details>`).join('')||'<p>还没有已验证的本地来源图。请先下载与整理图片。</p>'}
+    ${missing.map(entry=>`<p class="wb-sku-error">${esc(entry.role)}：${esc(entry.reason)}</p>`).join('')}`;
 }
 export function renderActivity(wf={}) {
   const entries=[...(wf.captures||[]).map(t=>({...t,type:'capture'})),...(wf.tasks||[])].sort((a,b)=>b.created_at.localeCompare(a.created_at)).slice(0,20);
@@ -401,6 +416,18 @@ export function installWorkbench({api,refresh,getState,getWorkflow,toast,copy,pu
       if(action==='choose-import'){document.querySelector('#wb-file-upload').click();return;}
       if(action==='close-dialog'){document.querySelector('#wb-dialog').close();return;}
       if(action==='copy-handoff'){await copy(document.querySelector('#wb-handoff-text').value,'任务已复制，可粘贴到 Codex。');return;}
+      if(action==='image-plan'){
+        const plan=await api(`/api/products/${encodeURIComponent(id)}/image-work-plan`,undefined,'GET');
+        dialog('当前商品 · 图片处理及审核清单',renderImageWorkPlan(plan));
+        return;
+      }
+      if(action==='pipeline-host'){
+        if(!getWorkflow().media?.configured)throw new Error('请先展开图片自动托管并配置 S3 存储。');
+        const result=await api(`/api/products/${encodeURIComponent(id)}/pipeline`,{ui_check:true,auto_host:true});
+        await refresh();
+        toast(result.skipped?'转换内容已存在，图片已托管或仍需视觉复核。':'已安排 AI 转换及自动托管；最终图片仍需逐张审核，不会自动上架。','success');
+        return;
+      }
       if(action==='handoff'){
         const result=await api(`/api/products/${id}/codex`,{mode:'manual',ui_check:true});await refresh();
         dialog('资料已准备好，交给 Codex',`<p>当前提示词 v${esc(result.prompt_version)}。复制以下任务到 Codex，完成后点击“读取结果”；也可以启动本机自动转换。</p>${result.missing?.length?`<div class="notice warning">仍有 ${result.missing.length} 张图缺失，请先检查资料清单。</div>`:''}<textarea id="wb-handoff-text" rows="5" readonly>${esc(result.prompt)}</textarea><div class="wb-dialog-actions">${btn('copy-handoff','复制任务','','primary')}${btn('automatic','自动转换并导回',id)}<button class="button secondary" data-action="load-result" data-id="${result.batch.id}">读取 Codex 结果</button></div>`);return;
