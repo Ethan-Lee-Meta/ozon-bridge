@@ -6,6 +6,7 @@ import { randomBytes, randomUUID, createHash, timingSafeEqual } from 'node:crypt
 import { Store } from './lib/store.mjs';
 import { normalizeSource, sourceHash } from './lib/capture.mjs';
 import { InputError, VERSION, envelope, selectProducts, checkDraftShape, conversionSchema, sourceSchema, sourceTemplate, blankDraft, validateSchema } from './lib/formats.mjs';
+import { parseImageEditRequest } from './lib/image-edit.mjs';
 import { createBatch, readBatchFile } from './lib/handoff.mjs';
 import { downloadImages } from './lib/images.mjs';
 import * as ozon from './lib/ozon.mjs';
@@ -431,6 +432,42 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
           images: [...bundle.jsonPackage.images.map(image => ({ filename: image.filename, url: image.source_url || null, local_url: `/api/products/${p.id}/materials-image/${image.sha256}`, sha256: image.sha256, origin: image.role, status: 'cached', bytes: image.bytes })), ...bundle.manifest.missing.map(image => ({ filename: image.filename, url: image.source_url || null, sha256: null, origin: image.role, status: 'missing', reason: image.reason }))],
           conversion: p.draft ?? null, content_review: p.contentReview ?? null, notes: p.conversionNotes ?? '', pricing_input: p.pricingInput ?? null, pricing_report: p.pricingReport ?? null, manifest: bundle.manifest, manual_publication: p.manualPublication ?? null });
         return;
+      }
+      match = route.match(/^\/api\/products\/([a-zA-Z0-9-]+)\/image-edit$/);
+      if (match && req.method === 'POST') {
+        const id=match[1],original=find(store.snapshot().products,id);
+        if (locked(original)||!original.draft) throw new InputError('需先生成当前商品草稿，且尚未提交 Ozon，才能编辑图片。',409);
+        if (store.state.workflowTasks.some(task=>task.product_id===id&&task.status==='running')) throw new InputError('当前商品还有运行中的任务，请任务完成后再编辑。',409);
+        const input=await readJson(req,15*1024*1024),bundle=await localBundle(original);
+        const edited=parseImageEditRequest(input,original,bundle.jsonPackage.images);
+        const existing=original.convertedImages||[],replaceIndex=existing.findIndex(image=>image.sha256===edited.source_sha256);
+        if(replaceIndex<0&&existing.length>=30)throw new InputError('本商品编辑成品图已达到30张上限，请替换现有图片。',413);
+        const [saved]=await persistConvertedAssets([{productId:id,filename:'canvas-edit.png',
+          sha256:edited.sha256,media_type:edited.media_type,extension:'png',buffer:edited.bytes}]);
+        const result=await store.transact(state=>{
+          const current=find(state.products,id);
+          if(locked(current)||!current.draft||current.sourceHash!==original.sourceHash||current.revision!==original.revision
+            ||state.workflowTasks.some(task=>task.product_id===id&&task.status==='running'))
+            throw new InputError('保存期间商品资料或任务已变化，编辑图片没有进入草稿。',409);
+          const items=[...(current.convertedImages||[])];
+          const item={...saved};delete item.productId;
+          if(replaceIndex>=0)items[replaceIndex]=item;else items.push(item);
+          current.convertedImages=items;
+          current.draft.images=[];
+          current.draft.missing_fields=[...new Set([...(current.draft.missing_fields||[]),'converted_images_public_urls'])];
+          current.contentReview=null;
+          current.imageEditHistory=[...(current.imageEditHistory||[]).slice(-49),{
+            source_hash:current.sourceHash,source_sha256:edited.source_sha256,output_sha256:edited.sha256,
+            dimensions:{width:edited.width,height:edited.height},operations:edited.operations,edited_at:now()
+          }];
+          current.status='converted';current.revision++;current.updatedAt=now();
+          return {product_id:id,source_sha256:edited.source_sha256,sha256:edited.sha256,
+            width:edited.width,height:edited.height,asset_count:items.length,revision:current.revision,
+            local_url:`/api/products/${id}/materials-image/${edited.sha256}`,
+            review_required:true,publish_ready:false,
+            note:'已保存真实 PNG 到当前 SKU 的转换图片；旧图片托管地址和视觉审核失效，请重新托管并逐张复核。'};
+        });
+        validations.clear();json(res,result);return;
       }
       match = route.match(/^\/api\/products\/([a-zA-Z0-9-]+)\/image-work-plan$/);
       if (match && req.method === 'GET') {
