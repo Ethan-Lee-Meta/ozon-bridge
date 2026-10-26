@@ -20,6 +20,20 @@ test('homepage can load every ES module imported by the browser startup entrypoi
   const html=await page.text();
   const entries=[...html.matchAll(/<script\s+[^>]*type=["']module["'][^>]*src=["']([^"']+)["']/g)].map(m=>m[1]);
   assert.deepEqual(entries,['/app.js'],'the actual browser entrypoint is tested');
+  const guardPath=[...html.matchAll(/<script\s+src=["'](\/startup-guard\.js)["']/g)].map(m=>m[1]);
+  assert.deepEqual(guardPath,['/startup-guard.js'],'startup guard must precede the app module');
+  const guard=await fetch(base+guardPath[0],{cache:'no-store'});
+  assert.equal(guard.status,200,'CSP-safe watchdog file must load');
+  assert.match(guard.headers.get('content-type')||'',/^text\/javascript/);
+  assert.equal(guard.headers.get('x-content-type-options'),'nosniff');
+  const csp=guard.headers.get('content-security-policy')||'';
+  assert.match(csp,/script-src 'self'/);
+  assert.doesNotMatch(csp,/script-src[^;]*'unsafe-inline'/,
+    'CSP must stay restrictive; move scripts into external files instead');
+  const guardSource=await guard.text();
+  assert.match(guardSource,/启动超过 15 秒/);
+  assert.match(guardSource,/本机工作台未完成加载/);
+  assert.ok(html.indexOf('src="/startup-guard.js"')<html.indexOf('src="/app.js"'));
   const pending=[...entries],visited=new Set();
   while(pending.length){
     const route=pending.shift();
