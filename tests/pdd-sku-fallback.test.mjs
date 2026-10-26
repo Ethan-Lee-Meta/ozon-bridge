@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import os from 'node:os';
 import path from 'node:path';
 import {mkdtemp,rm} from 'node:fs/promises';
-import {inspectPddPageSkuState} from '../extension/sku-state.mjs';
+import {inspectPddPageSkuState,inspectPddSkuDiagnostic} from '../extension/sku-state.mjs';
 import {installInPageSkuButton} from '../extension/page-button.mjs';
 import {collectWithSkuFallback} from '../extension/collect-flow.mjs';
 import {collectProductPage} from '../extension/collector.mjs';
@@ -164,4 +164,40 @@ test('SKU image falls back to a unique option thumbnail, but never picks an ambi
   assert.equal(result.sku_combinations.length,2);
   assert.equal(result.sku_combinations[0].image,undefined,'two distinct thumbnails do not prove which one depicts whole SKU');
   assert.equal(result.sku_combinations[1].image,'https://img.pddpic.com/500.jpg');
+});
+
+
+test('real #0009 SKU structural diagnostic exposes only counts, never account or raw PDD state',t=>{
+  const rawData={store:{initDataObj:{goods:{goods_id:id,
+    sku:[{sku_id:918,props_names:'容量:500ml',price:993,privateSecret:'must-not-return',user:{phone:'13888888888'}}],
+    secretAuth:'must-not-return',userInfo:{address:'secret_address'}}}}};
+  const report=withMainState(t,rawData,inspectPddSkuDiagnostic);
+  assert.deepEqual(report,{goods_id:id,product_candidates:1,sku_arrays:1,sku_rows:1,option_pools:0,
+    reason:'present_but_not_parsed'});
+  const serialized=JSON.stringify(report);
+  assert.doesNotMatch(serialized,/must-not-return|138888|secret_address|918|993/);
+});
+test('structural diagnostic safely explains missing login product and rejects unrelated domain',t=>{
+  const empty=withMainState(t,{},inspectPddSkuDiagnostic);
+  assert.equal(empty.reason,'no_supported_product_state');
+  assert.equal(empty.product_candidates,0);
+  const forged=withMainState(t,{},inspectPddSkuDiagnostic,'https://unrelated.example/goods1.html?goods_id='+id);
+  assert.equal(forged,null);
+});
+test('collector reports safe counts to help diagnose goods #0009 without hallucinating SKU choices',async()=>{
+  const productUrl='https://mobile.yangkeduo.com/goods1.html?goods_id='+id;
+  const calls=[];
+  const scripting={async executeScript({func,world}){
+    calls.push({func,world});
+    if(func===collectProductPage)return [{result:{url:productUrl,title:'页面商品',images:['https://img.pddpic.com/product.jpg'],specs:[],
+      warnings:['尚未读取到拼多多真实规格选项。请展开选择规格。']}}];
+    if(func===inspectPddPageSkuState)return [{result:null}];
+    if(func===inspectPddSkuDiagnostic)return [{result:{goods_id:id,product_candidates:1,sku_arrays:1,sku_rows:9,option_pools:0,
+      reason:'present_but_not_parsed'}}];
+    return [{result:null}];
+  }};
+  const result=await collectWithSkuFallback(1,scripting);
+  assert.equal(result.variant_groups,undefined);
+  assert.ok(result.warnings.some(v=>v.includes('规格结构诊断')&&v.includes('SKU 行 9')));
+  assert.equal(calls.filter(x=>x.world==='MAIN').length,2);
 });
