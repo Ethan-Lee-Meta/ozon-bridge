@@ -118,3 +118,14 @@ main{margin-left:220px}.topbar{background:#f4f3ed;border-bottom:1px solid #e3e5d
 .wb-batch-region select{grid-column:2}
 .wb-batch-region>input{grid-column:3}
 @media(max-width:750px){.wb-batch-region{grid-template-columns:1fr 1fr}.wb-batch-region select{grid-column:1}.wb-batch-region>input{grid-column:2}}
+
+
+/* Explicit, paid AI edit preview; result remains local until visually accepted. */
+.wb-ai-image-panel{margin-top:16px;padding:14px;border:1px solid #cbd9d4;border-radius:10px;background:#f8fbf9}
+.wb-ai-image-panel .button:disabled{opacity:.55;cursor:not-allowed}
+.wb-ai-output{margin-top:14px;padding:12px;background:#fff;border:1px solid #d6e2d7;border-radius:9px}
+.wb-ai-output[hidden]{display:none}
+.wb-ai-output img{display:block;max-width:100%;max-height:65vh;height:auto;object-fit:contain;margin:12px auto;border-radius:6px;border:1px solid #e2e8e1}
+.wb-ai-checklist{display:grid;gap:10px;background:#f6f8f5;padding:12px;border-radius:7px}
+.wb-ai-checklist label{display:flex;gap:9px;align-items:start;line-height:1.5;font-size:12px;color:#3b5845}
+.wb-ai-checklist input{width:16px;height:16px;flex:0 0 auto;margin:1px 0}
