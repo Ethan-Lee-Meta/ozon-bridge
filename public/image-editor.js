@@ -79,8 +79,11 @@ export async function mountImageEditor(element,{src,sourceSha,sourceHash,revisio
    '<section class="wb-ai-image-panel"><p class="wb-edit-warning">可选付费 AI 局部修复：整张真实来源图片及透明选区将发送到外部图像服务。可能按次计费，生成的结果必须核对商品外观、品牌、规格及俄语。只有再次确认才保存；不会自动上架。</p>'+
    '<button class="button secondary" type="button" data-ai-preview '+(aiStatus.configured?'':'disabled')+'>付费生成 AI 修图预览</button>'+
    (aiStatus.configured?'':'<p>尚未配置 OPENAI_API_KEY，按钮保持禁用；不产生费用。</p>')+
-   '<div class="wb-ai-output" hidden><p><strong>AI 结果尚未保存，请逐项比较原图与生成图片。</strong></p><img alt="AI 修图预览，未保存或审核" /><div class="wb-edit-actions">'+
-   '<button type="button" class="button primary" data-ai-apply>确认保存为待审核成品图</button>'+
+   '<div class="wb-ai-output" hidden><p><strong>AI 结果尚未保存：请与上方原图逐项比较。</strong></p><img alt="AI 修图预览，未保存或审核" />'+
+   '<div class="wb-ai-checklist"><label><input type="checkbox" data-ai-review>商品外观、颜色、结构与原图一致</label>'+
+   '<label><input type="checkbox" data-ai-review>实物品牌、型号、尺寸、包装和配件没有被误改</label>'+
+   '<label><input type="checkbox" data-ai-review>俄语文字正确、没有虚假功能或发退货承诺</label></div><div class="wb-edit-actions">'+
+   '<button type="button" class="button primary" data-ai-apply disabled>确认保存为待审核成品图</button>'+
    '<button type="button" class="button secondary" data-ai-dismiss>不保存此结果</button></div></div></section>'+
    '<p class="wb-edit-status" role="status">加载已验证的本地图片…</p>';
   const canvas=element.querySelector('canvas'),ctx=canvas.getContext('2d');
@@ -245,8 +248,11 @@ export async function mountImageEditor(element,{src,sourceSha,sourceHash,revisio
   };
   const aiPanel=element.querySelector('.wb-ai-output');
   const aiImage=aiPanel.querySelector('img');
+  const checks=[...aiPanel.querySelectorAll('[data-ai-review]')],applyAI=aiPanel.querySelector('[data-ai-apply]');
+  const toggleSave=()=>{applyAI.disabled=!aiPreviewId||!checks.every(input=>input.checked)||busy;};
+  for(const input of checks)input.addEventListener('change',toggleSave);
   let aiPreviewId=null;
-  const discardAi=()=>{aiPreviewId=null;aiPanel.hidden=true;aiImage.removeAttribute('src');};
+  const discardAi=()=>{aiPreviewId=null;aiPanel.hidden=true;aiImage.removeAttribute('src');for(const input of checks)input.checked=false;toggleSave();};
   discardAIIfAvailable=()=>{aiSelectionEpoch++;discardAi();};
   element.querySelector('[data-ai-dismiss]').addEventListener('click',()=>{
     discardAi();status.textContent='已放弃 AI 修图预览；原始图片和草稿没有改变，已发起的 API 调用仍可能计费。';
@@ -271,12 +277,15 @@ export async function mountImageEditor(element,{src,sourceSha,sourceHash,revisio
       aiPreviewId=result.preview_id;
       aiImage.src='data:image/png;base64,'+result.image_base64;
       aiPanel.hidden=false;
-      status.textContent='AI 修图预览已生成（可能已计费）；尚未保存。请比较原图、颜色、尺寸、品牌和文字。';
+      toggleSave();
+      status.textContent='AI 修图预览已生成（可能已计费）；尚未保存。'+
+        (result.width!==img.naturalWidth||result.height!==img.naturalHeight?' 图像尺寸与原图不同，须重点检查构图和边缘。':'')+
+        ' 请比较原图、颜色、尺寸、品牌和文字。';
     }catch(error){status.textContent='AI 修图请求未完成：'+error.message+'；不确定时请先查账单，不要重复提交。';}
     finally{busy=false;button.disabled=false;}
   });
   element.querySelector('[data-ai-apply]').addEventListener('click',async()=>{
-    if(busy||!aiPreviewId||!onAiApply)return;
+    if(busy||!aiPreviewId||!onAiApply||!checks.every(input=>input.checked))return;
     if(!confirm('已检查 AI 结果的实物、品牌、颜色、规格及俄语文字，确认保存为待审核图片？保存后仍需重新托管和正式审核。'))return;
     busy=true;const button=element.querySelector('[data-ai-apply]');button.disabled=true;
     try{
