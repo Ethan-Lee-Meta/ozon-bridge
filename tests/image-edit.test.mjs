@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { inspectEditedPng, parseImageEditRequest } from '../lib/image-edit.mjs';
 import { editedCanvasDimensions, normalizeBox, drawImageOperations } from '../public/image-editor.js';
 
-const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9oAGpD8AAAAASUVORK5CYII=','base64');
+const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8//8/AwMDEwMDAwMDAwAkBgMB/DXemwAAAABJRU5ErkJggg==','base64');
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 const source='a'.repeat(64);
 const product={id:'sku-one',sourceHash:source,revision:8,status:'converted',draft:{images:[]}};
@@ -14,7 +14,7 @@ const request=()=>({source_hash:source,source_sha256:'b'.repeat(64),revision:8,
 
 test('local canvas output is a bounded real PNG with immutable SHA-256',()=>{
  const result=inspectEditedPng(png);
- assert.equal(result.width,1);assert.equal(result.height,1);
+ assert.equal(result.width,2);assert.equal(result.height,2);
  assert.equal(result.sha256,sha(png));
  assert.equal(result.media_type,'image/png');
  for(const bad of [Buffer.from('not-a-png'),Buffer.alloc(80)]){
