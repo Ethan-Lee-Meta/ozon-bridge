@@ -441,6 +441,7 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
         const input=await readJson(req,15*1024*1024),bundle=await localBundle(original);
         const edited=parseImageEditRequest(input,original,bundle.jsonPackage.images);
         const existing=original.convertedImages||[],replaceIndex=existing.findIndex(image=>image.sha256===edited.source_sha256);
+        if(existing.some(image=>image.sha256===edited.sha256))throw new InputError('完全相同的成品图片已存在，请不要重复保存。',409);
         if(replaceIndex<0&&existing.length>=30)throw new InputError('本商品编辑成品图已达到30张上限，请替换现有图片。',413);
         const [saved]=await persistConvertedAssets([{productId:id,filename:'canvas-edit.png',
           sha256:edited.sha256,media_type:edited.media_type,extension:'png',buffer:edited.bytes}]);
