@@ -81,6 +81,9 @@ export async function mountImageEditor(element,{src,sourceSha,sourceHash,revisio
    '<button type="button" class="button secondary" data-edit-reset>恢复原图</button>'+
    '<button type="button" class="button primary" data-edit-save>保存为待审核成品图</button></div>'+
    '<section class="wb-ai-image-panel"><p class="wb-edit-warning">可选付费 AI 局部修复：整张真实来源图片及透明选区将发送到外部图像服务。可能按次计费，生成的结果必须核对商品外观、品牌、规格及俄语。只有再次确认才保存；不会自动上架。</p>'+
+   '<div class="wb-ai-cost-choices"><label>图片模型<select data-ai-model><option value="gpt-image-2.5-flare">Flare（优先速度）</option><option value="gpt-image-2.5-sunburst">Sunburst（优先精细编辑）</option></select></label>'+
+   '<label>输出质量<select data-ai-quality><option value="low">低（优先控制费用）</option><option value="medium" selected>中（默认）</option><option value="high">高（可能增加费用）</option><option value="xhigh">极高（高费用风险）</option><option value="max">最高（高费用风险）</option></select></label></div>'+
+   '<p class="wb-route-cost-note">API 按输入与输出 Token 等计费，实际金额无法从图片尺寸准确预先计算。建议先本地修复；不同模型及质量要单独授权，费用以服务商账单为准。</p>'+
    '<button class="button secondary" type="button" data-ai-preview '+(aiStatus.configured?'':'disabled')+'>付费生成 AI 修图预览</button>'+
    (aiStatus.configured?'':'<p>尚未配置 OPENAI_API_KEY，按钮保持禁用；不产生费用。</p>')+
    '<div class="wb-ai-output" hidden><p><strong>AI 结果尚未保存：请与上方原图逐项比较。</strong></p><img alt="AI 修图预览，未保存或审核" />'+
@@ -283,6 +286,10 @@ export async function mountImageEditor(element,{src,sourceSha,sourceHash,revisio
     if(!png||png.length>5.6*1024*1024)throw new Error('遮罩 PNG 超过4 MB，请减少区域或使用本机模式。');
     return png;
   };
+  const modelChoice=element.querySelector('[data-ai-model]'),qualityChoice=element.querySelector('[data-ai-quality]');
+  if(['gpt-image-2.5-flare','gpt-image-2.5-sunburst'].includes(aiStatus.model))modelChoice.value=aiStatus.model;
+  modelChoice.addEventListener('change',()=>discardAIIfAvailable());
+  qualityChoice.addEventListener('change',()=>discardAIIfAvailable());
   const aiPanel=element.querySelector('.wb-ai-output');
   const aiImage=aiPanel.querySelector('img');
   const checks=[...aiPanel.querySelectorAll('[data-ai-review]')],applyAI=aiPanel.querySelector('[data-ai-apply]');
@@ -300,7 +307,7 @@ export async function mountImageEditor(element,{src,sourceSha,sourceHash,revisio
     if(!selected.length){status.textContent='请先确认要交给 AI 修复的真实文字选区。';return;}
     if(selected.length>12){status.textContent='每次 AI 修复最多12个选区，请分批处理。';return;}
     // Consent must be a direct click, not a scheduled/background request.
-    if(!confirm('将这张实际商品图片及指定文字区域发送给外部 OpenAI 图像 API，并可能产生费用。生成结果仅供预览，不会自动保存。确定本次付费调用吗？'))return;
+    if(!confirm('将实际商品图片发送到外部 OpenAI 图像 API，模型 '+modelChoice.value+'，质量 '+qualityChoice.value+'。这项 API 可能计费，金额以平台账单为准。结果仅供预览，不自动保存。确认本次付费调用吗？'))return;
     busy=true;const button=element.querySelector('[data-ai-preview]');button.disabled=true;
     discardAi();const requestEpoch=aiSelectionEpoch;status.textContent='正在提交明确授权的 AI 修图请求；结果可能计费，不会自动重试。';
     try{
@@ -308,7 +315,7 @@ export async function mountImageEditor(element,{src,sourceSha,sourceHash,revisio
       const result=await onAiPreview({
         source_hash:sourceHash,source_sha256:sourceSha,revision,
         operations:selected.map(({kind,x,y,width,height,text})=>({kind,x,y,width,height,...(text?{text}:{})})),
-        mask_base64,confirm:'PAID_IMAGE_EDIT'
+        model:modelChoice.value,quality:qualityChoice.value,mask_base64,confirm:'PAID_IMAGE_EDIT'
       });
       if(requestEpoch!==aiSelectionEpoch){status.textContent='选区在 AI 请求期间已改变；旧结果不会被误保存。付费请求可能已经计费。';return;}
       aiPreviewId=result.preview_id;
