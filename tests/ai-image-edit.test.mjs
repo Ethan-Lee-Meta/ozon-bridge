@@ -171,3 +171,23 @@ test('source image dimensions reject mismatched and oversized masks for PNG/JPEG
  assert.throws(()=>sourceImageDimensions(webp,'image/webp'),/尺寸/);
  assert.throws(()=>sourceImageDimensions(Buffer.from('not-an-image'),'image/jpeg'),/原图|字节/);
 });
+
+
+test('unconfigured paid model is visibly disabled and does not request or store images',async t=>{
+ const f=await fixture(t,{apiKey:''});
+ const status=await f.request('/api/ai-image-status');
+ assert.equal(status.status,200);assert.equal(status.data.configured,false);
+ const attempt=await f.request('/api/products/'+f.id+'/ai-image-preview',f.payload);
+ assert.equal(attempt.status,409);
+ assert.equal(f.calls,0);
+ assert.equal(f.app.store.state.products.find(x=>x.id===f.id).convertedImages?.length||0,0);
+});
+test('provider rejects unsupported status without leaking account key or autoretrying',async()=>{
+ let calls=0;
+ await assert.rejects(()=>requestImageEdit({
+   apiKey:'secret-should-not-appear',sourceBytes:png,sourceMediaType:'image/png',
+   mask:makeTrustedMaskPng(2,2,goodOperations),operations:goodOperations,
+   fetchImpl:async()=>{calls++;return new Response('401 private error',{status:401});}
+ }),error=>{assert.match(error.message,/认证|权限/);assert.ok(!error.message.includes('secret-should-not-appear'));return true;});
+ assert.equal(calls,1);
+});
