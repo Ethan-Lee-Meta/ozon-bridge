@@ -1,5 +1,5 @@
 import { proposeRussianOverlays, compileApprovedOverlays } from './ocr-russian-suggestions.js';
-import { validateRepairBox, repairCanvasRect } from './local-background-repair.js';
+import { validateRepairPixelBox, repairCanvasRect } from './local-background-repair.js';
 
 // Local, deterministic editor: no remote model, no tracking, no package deps.
 // A manual selection never constitutes a visual or physical-brand approval.
@@ -126,9 +126,12 @@ export async function mountImageEditor(element,{src,sourceSha,sourceHash,revisio
     if(busy)return;
     try{
       const color=element.querySelector('[data-edit-color]').value;
-      previewOperations=compileApprovedOverlays(suggestions,choices.map(({proposal,checkbox,mode,translation})=>({
+      const next=compileApprovedOverlays(suggestions,choices.map(({proposal,checkbox,mode,translation})=>({
         index:proposal.index,selected:checkbox.checked,mode:mode.value,text:translation.value
       })),{color,existing:operations});
+      for(const item of next)if(['repair','repair-text'].includes(item.kind))
+        validateRepairPixelBox(item,canvas.width,canvas.height);
+      previewOperations=next;
       highlighted=null;apply.disabled=true;redraw();
       status.textContent='批量预览 '+previewOperations.length+' 个区域已生成；请核对遮盖及俄语排版，满意后再点保存。';
     }catch(error){status.textContent='批量预览未更新：'+error.message;}
@@ -155,7 +158,7 @@ export async function mountImageEditor(element,{src,sourceSha,sourceHash,revisio
     const kind=element.querySelector('[data-edit-kind]').value,color=element.querySelector('[data-edit-color]').value;
     const text=element.querySelector('[data-edit-text]').value.trim();
     if(['text','repair-text'].includes(kind)&&!text)throw new Error('请填写核对过的俄语替换文本，不会自动把中文当俄语。');
-    if(['repair','repair-text'].includes(kind))validateRepairBox(box);
+    if(['repair','repair-text'].includes(kind))validateRepairPixelBox(box,canvas.width,canvas.height);
     if(operations.length>=30)throw new Error('一张图片最多30个编辑区域');
     if(operations.length+previewOperations.length>=30)throw new Error('一张图片最多30个区域');
     operations.push({kind,...box,color,...(['text','repair-text'].includes(kind)?{text}:{})});
