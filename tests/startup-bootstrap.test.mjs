@@ -50,13 +50,16 @@ test('workflow probe results are applied after first paint and never leak execut
   assert.equal(ready.capabilities.ocr.engine,'mock_ocr');
   assert.doesNotMatch(JSON.stringify(ready),/private\\\\tools/);
 });
-test('HTML startup watchdog explains JavaScript import failure or indefinite loading',async()=>{
+test('external startup watchdog is loaded before app module, with no CSP-blocked inline script',async()=>{
   const html=await readFile(path.join(root,'public/index.html'),'utf8');
-  assert.match(html,/工作台未完成加载/);
-  assert.match(html,/setTimeout\([\s\S]*15000/);
-  assert.match(html,/addEventListener\('error'/);
-  assert.match(html,/Ctrl\+Shift\+R/);
-  assert.ok(html.indexOf('工作台未完成加载')<html.indexOf('type="module" src="/app.js"'));
+  const guard=await readFile(path.join(root,'public/startup-guard.js'),'utf8');
+  assert.match(html,/<script src="\/startup-guard\.js"><\/script>/);
+  assert.doesNotMatch(html,/<script(?![^>]*src=)[^>]*>[\s\S]*?<\/script>/i);
+  assert.ok(html.indexOf('src="/startup-guard.js"')<html.indexOf('type="module" src="/app.js"'));
+  assert.match(guard,/本机工作台未完成加载/);
+  assert.match(guard,/setTimeout\([\s\S]*15000/);
+  assert.match(guard,/addEventListener\('error'/);
+  assert.match(guard,/Ctrl\+Shift\+R/);
 });
 test('first product render is explicitly before noncritical workflow request',async()=>{
   const app=await readFile(path.join(root,'public/app.js'),'utf8');
