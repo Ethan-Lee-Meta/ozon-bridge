@@ -10,6 +10,14 @@ export function validateRepairBox(box){
   if(box.x<0.002||box.y<0.002||box.x+box.width>0.998||box.y+box.height>0.998)
     throw new Error('背景修复区域需要周围可用的原始边界像素，不能紧贴图片边缘。');
 }
+export function validateRepairPixelBox(box,canvasWidth,canvasHeight){
+  validateRepairBox(box);
+  const x0=Math.floor(box.x*canvasWidth),y0=Math.floor(box.y*canvasHeight);
+  const x1=Math.ceil((box.x+box.width)*canvasWidth),y1=Math.ceil((box.y+box.height)*canvasHeight);
+  if(x0<2||y0<2||x1>canvasWidth-2||y1>canvasHeight-2
+    ||x1-x0<2||y1-y0<2||((x1-x0)*(y1-y0)>0.12*canvasWidth*canvasHeight))
+    throw new Error('背景修复必须四周至少留出2像素，并保证选区足够小。');
+}
 export function interpolateRectPixels(image,{x,y,width,height}){
   if(!image||!(image.data instanceof Uint8ClampedArray)||
       !Number.isSafeInteger(image.width)||!Number.isSafeInteger(image.height)
