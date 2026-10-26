@@ -418,7 +418,8 @@ test('browser PNG edit saves new current-SKU asset, retains supplier bytes, and 
   assert.ok(chosen?.sha256);
   const editedPng=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8//8/AwMDEwMDAwMDAwAkBgMB/DXemwAAAABJRU5ErkJggg==','base64');
   const payload={source_hash:current.sourceHash,source_sha256:chosen.sha256,revision:current.revision,
-    operations:[{kind:'cover',x:0.1,y:0.1,width:0.3,height:0.2,color:'#ffffff'}],
+    operations:[{kind:'cover',x:0.1,y:0.1,width:0.3,height:0.2,color:'#ffffff'},
+      {kind:'text',x:0.52,y:0.6,width:0.4,height:0.15,color:'#ffffff',text:'Объём: 500 мл'}],
     content_base64:editedPng.toString('base64')};
   const result=await f.request('/api/products/'+p.id+'/image-edit',payload);
   assert.equal(result.status,200,JSON.stringify(result.data));
@@ -434,7 +435,9 @@ test('browser PNG edit saves new current-SKU asset, retains supplier bytes, and 
   assert.equal(after.convertedImages[0].sha256,digest);
   assert.equal(after.imageEditHistory[0].source_sha256,chosen.sha256);
   assert.equal(after.imageEditHistory[0].output_sha256,digest);
-  assert.equal(after.imageEditHistory[0].operations.length,1);
+  assert.equal(after.imageEditHistory[0].operations.length,2,'multiple reviewed regions are stored atomically');
+  assert.equal(after.imageEditHistory[0].operations[1].text,'Объём: 500 мл');
+  assert.equal(after.contentReview,null,'batch image edits must invalidate stale review');
   assert.equal(after.sourceHash,current.sourceHash);
   assert.equal(f.app.store.state.jobs.length,0);
   const preview=await fetch(f.base+'/api/products/'+p.id+'/materials-image/'+digest);
