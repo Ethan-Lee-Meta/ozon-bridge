@@ -17,10 +17,10 @@ do {
         guard let best = observation.topCandidates(1).first else { return nil }
         return (observation, best)
     }
-    let regions: [[String: Any]] = observations.map { observation, candidate in
-        let rect = observation.boundingBox  // Apple Vision origin: bottom-left
-        return ["text": candidate.string, "x": Double(rect.minX), "y": Double(1 - rect.maxY),
-                "width": Double(rect.width), "height": Double(rect.height), "confidence": Double(candidate.confidence)]
+    let regions: [[String: Any]] = observations.map { pair in
+        let rect = pair.0.boundingBox  // Apple Vision origin: bottom-left
+        return ["text": pair.1.string, "x": Double(rect.minX), "y": Double(1 - rect.maxY),
+                "width": Double(rect.width), "height": Double(rect.height), "confidence": Double(pair.1.confidence)]
     }
     let output: [String: Any] = ["text": observations.map { $0.1.string }.joined(separator: "\n"),
                                  "regions": regions, "languages": request.recognitionLanguages, "engine": "apple_vision"]
