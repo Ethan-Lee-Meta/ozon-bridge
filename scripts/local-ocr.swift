@@ -13,8 +13,17 @@ do {
     request.recognitionLanguages = ["zh-Hans", "zh-Hant", "en-US", "ru-RU"].filter { supported.contains($0) }
     let handler = VNImageRequestHandler(url: url, options: [:])
     try handler.perform([request])
-    let lines = (request.results ?? []).compactMap { $0.topCandidates(1).first }
-    let output: [String: Any] = ["text": lines.map { $0.string }.joined(separator: "\n"), "confidence": lines.map { Double($0.confidence) }, "languages": request.recognitionLanguages, "engine": "apple_vision"]
+    let observations = (request.results ?? []).compactMap { observation -> (VNRecognizedTextObservation, VNRecognizedText)? in
+        guard let best = observation.topCandidates(1).first else { return nil }
+        return (observation, best)
+    }
+    let regions: [[String: Any]] = observations.map { observation, candidate in
+        let rect = observation.boundingBox  // Apple Vision origin: bottom-left
+        return ["text": candidate.string, "x": Double(rect.minX), "y": Double(1 - rect.maxY),
+                "width": Double(rect.width), "height": Double(rect.height), "confidence": Double(candidate.confidence)]
+    }
+    let output: [String: Any] = ["text": observations.map { $0.1.string }.joined(separator: "\n"),
+                                 "regions": regions, "languages": request.recognitionLanguages, "engine": "apple_vision"]
     let bytes = try JSONSerialization.data(withJSONObject: output, options: [.sortedKeys])
     FileHandle.standardOutput.write(bytes)
 } catch {
