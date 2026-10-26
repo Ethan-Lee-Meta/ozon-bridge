@@ -56,7 +56,7 @@ export function proposeRussianOverlays(regions,{selectedVariant=[]}={}){
     const sourceText=region.text.trim(),base={index,sourceText,candidate:'',mode:'manual',
       status:'needs_review',reason:'不在受限词表内，需要核对产品和俄语后手动输入。'};
     if(promotional.test(sourceText))return [{...base,mode:'cover',reason:'可能涉及店铺、平台、承诺或广告文字；仅建议核查是否需要遮盖，不能遮盖实物商标。'}];
-    const match=sourceText.match(/^([\u3400-\u9fff]{1,6})\s*[:：]?\s*(.+)$/u);
+    const match=sourceText.match(/^(颜色分类|净含量|容量|容积|长度|宽度|高度|重量|净重|尺寸|尺码|颜色|材质|材料|长|宽|高)\s*[:：]?\s*(.+)$/u);
     if(!match)return [base];
     const rule=labels.find(item=>item.cn.test(match[1]));
     if(!rule)return [base];
