@@ -45,14 +45,20 @@ export function inspectPddPageSkuState() {
   for(const list of arrays.slice(0,5)){
     for(const sku of list.slice(0,1000)){
       if(!sku||typeof sku!=='object')continue;
-      const selection=[];
+      const selection=[],candidateImages=[];
       const parts=[sku.specs,sku.spec_list,sku.specList].find(Array.isArray);
       if(parts?.length){
         let hit=0;
         for(const part of parts.slice(0,8)){
           const name=part?.spec_key||part?.parent_name||part?.specKey||part?.name;
           const value=part?.spec_value||part?.spec_name||part?.specValue||part?.value;
-          if(name&&value){add(name,value,part?.thumb_url||part?.image||'');selection.push({name:clean(name,40),value:clean(value)});hit++;}
+          if(name&&value){
+            const thumb=part?.thumb_url||part?.image||'';
+            add(name,value,thumb);
+            selection.push({name:clean(name,40),value:clean(value)});
+            if(typeof thumb==='string'&&thumb.trim())candidateImages.push(thumb);
+            hit++;
+          }
         }
         if(hit)skuRows++;
       }else{
@@ -68,8 +74,21 @@ export function inspectPddPageSkuState() {
       if(selection.length&&selection.length<=8&&new Set(selection.map(s=>s.name)).size===selection.length){
         const entry={selection}, sid=sku.sku_id??sku.skuId;
         if((typeof sid==='number'||typeof sid==='string')&&/^\d{1,50}$/.test(String(sid)))entry.source_sku_id=String(sid);
-        const image=sku.sku_img||sku.skuImg||sku.thumb_url||sku.thumbUrl||'';
-        if(typeof image==='string'&&image.trim()&&image.length<2048){try{const url=new URL(image,current.href);if(['http:','https:'].includes(url.protocol)&&!url.username&&!url.password&&!url.port)entry.image=url.href;}catch{}}
+        const validImage=value=>{
+          if(typeof value!=='string'||!value.trim()||value.length>=2048)return '';
+          try{
+            const url=new URL(value,current.href);
+            if(['http:','https:'].includes(url.protocol)&&!url.username&&!url.password&&!url.port
+              &&!url.pathname.match(/\/(?:goods\d*|goods[-_]detail|item|product)\.html?$/i))return url.href;
+          }catch{}
+          return '';
+        };
+        const explicit=validImage(sku.sku_img||sku.skuImg||sku.thumb_url||sku.thumbUrl||'');
+        const candidates=[...new Set(candidateImages.map(validImage).filter(Boolean))];
+        // Do not assign one option's image to the SKU if multiple different
+        // option thumbnails exist and there is no actual SKU-level image.
+        const image=explicit||(candidates.length===1?candidates[0]:'');
+        if(image)entry.image=image;
         for(const field of ['group_price','normal_price','sku_price'])if((typeof sku[field]==='number'||typeof sku[field]==='string')&&/^\d+(?:\.\d+)?$/.test(String(sku[field]))){entry.price_evidence={field,raw:String(sku[field])};break;}
         if(Number.isSafeInteger(sku.quantity)&&sku.quantity>=0)entry.stock_evidence={field:'quantity',raw:sku.quantity};
         combinations.push(entry);
