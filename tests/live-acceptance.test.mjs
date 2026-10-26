@@ -19,7 +19,7 @@ const source=(id,title,extras={})=>{
 const chosen=(name,value,skuId)=>({id:skuId,variantParentId:'flask',productNo:Number(skuId.slice(-1))+10,
   sourceHash:sha,status:'converted',source:{url:'https://mobile.yangkeduo.com/goods1.html?goods_id=120099999',
   title:'不锈钢酒壶',selected_variant:[{name,value}],ozon_variant:{axis:'volume',value:value.includes('250')?'250 ml':'500 ml'}},
-  draft:{offer_id:skuId,images:[],missing_fields:[]},convertedImages:[],contentReview:null});
+  draft:{offer_id:skuId,name:'Фляга',description:'Стальная фляга для путешествий.',images:[],missing_fields:[],attributes:[]},convertedImages:[],contentReview:null});
 const evidence=(id)=>({
   product_id:id,source_hash:sha,
   images:[{sha256:'b'.repeat(64),origin:'source',status:'cached'}],
