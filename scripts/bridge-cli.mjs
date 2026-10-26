@@ -15,10 +15,11 @@ node scripts/bridge-cli.mjs prepare --id PRODUCT_ID
 node scripts/bridge-cli.mjs ocr --id PRODUCT_ID
 node scripts/bridge-cli.mjs handoff --id PRODUCT_ID
 node scripts/bridge-cli.mjs convert --id PRODUCT_ID
-node scripts/bridge-cli.mjs run --id PRODUCT_ID [--force]
+node scripts/bridge-cli.mjs run --id PRODUCT_ID [--force] [--auto-host]
 node scripts/bridge-cli.mjs sku-options --id PDD_PARENT_ID
 node scripts/bridge-cli.mjs variants --id PDD_PARENT_ID --file selections.json
 node scripts/bridge-cli.mjs prompt --file prompt-improvement.json
+node scripts/bridge-cli.mjs image-plan --id PRODUCT_ID
 node scripts/bridge-cli.mjs host-images --id PRODUCT_ID
 node scripts/bridge-cli.mjs media-config --file media-config.json
 node scripts/bridge-cli.mjs stock-reconcile --id PRODUCT_ID --file stock-verification.json --confirm VERIFIED
@@ -57,6 +58,7 @@ export function parseArguments(argv) {
     if (option === '--dry-run') { options.dryRun = true; continue; }
     if (option === '--compact') { options.compact = true; continue; }
     if (option === '--force') { options.force = true; continue; }
+    if (option === '--auto-host') { options.autoHost = true; continue; }
     if (!['--id', '--file', '--output', '--format', '--confirm', '--job', '--url', '--warehouse', '--stock'].includes(option) || !argv[index + 1] || argv[index + 1].startsWith('--')) throw new Error(`未知或缺少值的参数：${option}`);
     const key = option.slice(2);
     if (Object.hasOwn(options, key)) throw new Error(`参数重复：${option}`);
@@ -141,11 +143,11 @@ export async function runBridgeCli(argv, { fetchImpl = globalThis.fetch, output 
       const tasks=[];
       for(const productId of ids){
         try{
-          const result=await request(`/api/products/${encodeURIComponent(productId)}/pipeline`,{method:'POST',body:{ui_check:true,...(options.force?{force:true}:{})}});
+          const result=await request(`/api/products/${encodeURIComponent(productId)}/pipeline`,{method:'POST',body:{ui_check:true,...(options.force?{force:true}:{}),...(options.autoHost?{auto_host:true}:{})}});
           tasks.push({product_id:productId,task_id:result.task?.id||null,status:result.skipped?'skipped':result.task?.status||'unknown',...(result.skipped?{reason:result.note}:{})});
         }catch(error){tasks.push({product_id:productId,error:String(error.message).slice(0,600)});}
       }
-      output({tasks,...(tasks.length===1?{task_id:tasks[0].task_id,status:tasks[0].status}:{}),note:'已有转换稿默认复用而不重复调用 AI；需要重做时使用 --force。本命令不自动发布或更新库存。查询 workflow --compact。'});
+      output({tasks,...(tasks.length===1?{task_id:tasks[0].task_id,status:tasks[0].status}:{}),note:'已有转换稿默认复用。--auto-host 需要先配置 S3，图片上传后仍需视觉审核。--force 才重新消耗模型额度；不会自动发布或更新库存。查询 workflow --compact。'});
       if(tasks.some(t=>t.error))throw new Error('部分商品未能启动；请先检查已返回的任务，不要盲目重复运行。');
       break;
     }
@@ -170,6 +172,7 @@ export async function runBridgeCli(argv, { fetchImpl = globalThis.fetch, output 
     case 'list': { const state = await request('/api/state'); output({ products: state.products.map(summary) }); break; }
     case 'capture': { const result = await request('/api/import-source', { method: 'POST', body: await fromFile() }); output({ imported: result.imported, duplicates: result.duplicates, products: (result.results || []).map(record => summary(record.product)) }); break; }
     case 'materials': output(await request(`/api/products/${id()}/materials`)); break;
+    case 'image-plan': output(await request(`/api/products/${id()}/image-work-plan`)); break;
     case 'export-source': {
       if (!options.output) throw new Error('必须指定 --output 保存路径。');
       const format = options.format || 'zip'; if (!['zip', 'json'].includes(format)) throw new Error('--format 只能是 zip 或 json。');
