@@ -2,7 +2,7 @@ const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;
 const time=value=>value?new Date(value).toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
 const btn=(action,label,id='',kind='secondary')=>`<button type="button" class="button ${kind}" data-wf-action="${action}" data-id="${esc(id)}">${label}</button>`;
 const stages={collected:'等待整理 / 转换',converted:'已导入 · 待检查',submitted:'已提交 · 等待回执',submitting:'正在提交',imported:'已导入 Ozon · 待核验',error:'需要处理',unknown:'结果待确认'};
-const taskTypes={prepare:'下载与整理',ocr:'本机文字识别',codex:'Codex 自动转换','host-images':'图片托管'};
+const taskTypes={prepare:'下载与整理',ocr:'本机文字识别',codex:'Codex 自动转换',pipeline:'一键资料准备与 AI 转换','host-images':'图片托管'};
 const taskStates={running:'进行中',needs_attention:'部分完成 · 待处理',completed:'已完成',failed:'未完成',interrupted:'已中断',queued:'等待浏览器',opening:'打开商品页',waiting_user:'需要操作',cancelled:'已取消'};
 function imageUrl(value){try{const u=new URL(value);return ['https:','http:'].includes(u.protocol)?u.href:'';}catch{return '';}}
 export function productLabel(product) {

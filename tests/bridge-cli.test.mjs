@@ -109,3 +109,32 @@ test('compact workflow hides prompts and secrets while returning task statuses',
   assert.ok(!JSON.stringify(out[0]).includes('prompt-private-large'));
   assert.ok(!JSON.stringify(out[0]).includes('not-for-agent-context'));
 });
+
+
+test('CLI run reports already-converted products as skipped; --force sends explicit rerun approval',async()=>{
+  const mock=mocked(route=>route==='/api/state'?state:{skipped:true,note:'已有转换稿',source_hash:'a'.repeat(64)}),out=[];
+  await runBridgeCli(['run','--id','product-01'],{...mock,output:x=>out.push(x)});
+  assert.equal(out[0].tasks[0].status,'skipped');
+  assert.equal(out[0].tasks[0].task_id,null);
+  assert.equal(JSON.parse(mock.calls.at(-1).body).force,undefined);
+  const forced=mocked(route=>route==='/api/state'?state:{task:{id:'new-run',status:'running'}}),results=[];
+  await runBridgeCli(['run','--id','product-01','--force'],{...forced,output:x=>results.push(x)});
+  assert.equal(JSON.parse(forced.calls.at(-1).body).force,true);
+  assert.equal(results[0].tasks[0].task_id,'new-run');
+});
+
+
+test('CLI next summarizes verified local blockers without declaring publication readiness',async()=>{
+  const model={...state,products:[
+    {id:'parent',variantSourceOnly:true,source:{title:'酒壶'}},
+    {id:'a',variantParentId:'parent',status:'collected',source:{}},
+    {id:'b',variantParentId:'parent',status:'converted',draft:{missing_fields:['price: 采购价未核实','images: 待托管'],images:[]},source:{}},
+    {id:'c',variantParentId:'parent',status:'converted',draft:{missing_fields:[],images:['https://cdn.example.com/photo.jpg']},contentReview:{publish_ready:true},source:{}}
+  ]};
+  const mock=mocked(()=>model),out=[];
+  await runBridgeCli(['next','--id','parent'],{...mock,output:x=>out.push(x)});
+  assert.deepEqual(out[0].products.map(p=>p.action),['run','resolve-missing','validate']);
+  assert.equal(out[0].products[1].missing_count,2);
+  assert.match(out[0].note,/不能替代实时 Ozon/);
+  assert.deepEqual(mock.calls.map(c=>c.route),['/api/state']);
+});

@@ -36,7 +36,7 @@ test('PDD goods1 SKU parser uses true SKU rows, not guessed text or checkout inf
   assert.equal(result.sku_combinations.length,2);
   assert.deepEqual(result.sku_combinations[0],{
     selection:[{name:'容量',value:'250ml'},{name:'颜色',value:'银色'}],
-    source_sku_id:'1',price_evidence:{field:'group_price',raw:'2990'},stock_evidence:{field:'quantity',raw:30}
+    source_sku_id:'1',image:'https://img.pddpic.com/250.jpg',price_evidence:{field:'group_price',raw:'2990'},stock_evidence:{field:'quantity',raw:30}
   });
   assert.equal(result.sku_combinations[1].source_sku_id,'2');
   assert.ok(!JSON.stringify(result).includes('privateToken'));
@@ -150,4 +150,18 @@ test('page capture button cannot be installed on other sites',t=>{
   t.after(()=>{globalThis.location=old;});
   globalThis.location={href:'https://example.com/goods1.html?goods_id=123'};
   assert.throws(installInPageSkuButton,/拼多多商品详情页/);
+});
+
+
+test('SKU image falls back to a unique option thumbnail, but never picks an ambiguous thumbnail',t=>{
+  const rawData={store:{initDataObj:{goods:{goods_id:id,
+    sku:[
+      {sku_id:1,specs:[{spec_key:'容量',spec_value:'250ml',thumb_url:'https://img.pddpic.com/250.jpg'},{spec_key:'颜色',spec_value:'黑色',thumb_url:'https://img.pddpic.com/black.jpg'}]},
+      {sku_id:2,specs:[{spec_key:'容量',spec_value:'500ml',thumb_url:'https://img.pddpic.com/500.jpg'},{spec_key:'颜色',spec_value:'黑色'}]}
+    ]
+  }}}};
+  const result=withMainState(t,rawData,inspectPddPageSkuState);
+  assert.equal(result.sku_combinations.length,2);
+  assert.equal(result.sku_combinations[0].image,undefined,'two distinct thumbnails do not prove which one depicts whole SKU');
+  assert.equal(result.sku_combinations[1].image,'https://img.pddpic.com/500.jpg');
 });

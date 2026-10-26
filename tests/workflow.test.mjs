@@ -268,3 +268,49 @@ test('single pipeline call prepares assets, converts, and never publishes',async
   assert.equal(f.app.store.state.products[0].status,'converted');
   assert.equal(f.app.store.state.jobs.length,0);
 });
+
+
+test('pipeline reuses a current converted draft and requires explicit force to run model again',async t=>{
+  let f,modelCalls=0;
+  f=await fixture(t,{codexOptions:{capability:{available:true,executable:'mock'},run:async({cwd})=>{
+    modelCalls++;
+    const taskInstructions=await readFile(path.join(cwd,'CODEX-TASK.md'),'utf8');
+    assert.match(taskInstructions,/商品桥精简自动转换任务/);
+    assert.match(taskInstructions,/无品牌/);
+    assert.match(taskInstructions,/禁止混用其他 SKU 图片/);
+    assert.match(taskInstructions,/绝不自动发布/);
+    assert.doesNotMatch(taskInstructions,/## 详细参考（以以上完整包要求优先）/);
+    assert.ok(taskInstructions.length<6000,'automated task should be short enough to reduce initial model context');
+    const input=JSON.parse(await readFile(path.join(cwd,'codex-input.json'),'utf8'));
+    const product=f.app.store.state.products[0],draft={...blankDraft(product.id),name:'Контейнер',description:'Описание'};
+    const converted={schema_version:'1.0',kind:'ozon-conversion-bundle',batch_id:input.batch_id,products:[{
+      id:product.id,source_hash:product.sourceHash,draft,
+      images:[{filename:'edited.png',sha256:sha,content_base64:png.toString('base64')}],
+      content_review:pendingContentReview({...product,draft}),notes:'mock'
+    }]};
+    await writeFile(path.join(cwd,'ozon-conversion-bundle.json'),JSON.stringify(converted));
+    return {usage:{input_tokens:50,output_tokens:10}};
+  }}});
+  const product=await f.capture();
+  const url='/api/products/'+product.id+'/pipeline';
+  const started=await f.request(url,{ui_check:true});
+  assert.equal(started.status,200);
+  await f.app.workflow.waitForIdle();
+  assert.equal(modelCalls,1);
+  assert.equal(f.app.store.state.products[0].status,'converted');
+
+  const before=f.app.store.state.workflowTasks.length;
+  const reused=await f.request(url,{ui_check:true});
+  assert.equal(reused.status,200);
+  assert.equal(reused.data.skipped,true);
+  assert.equal(reused.data.task,undefined);
+  assert.equal(reused.data.source_hash,product.sourceHash);
+  assert.equal(f.app.store.state.workflowTasks.length,before);
+  assert.equal(modelCalls,1);
+  const forced=await f.request(url,{ui_check:true,force:true});
+  assert.equal(forced.status,200,JSON.stringify(forced.data));
+  assert.equal(forced.data.skipped,undefined);
+  assert.ok(forced.data.task?.id);
+  await f.app.workflow.waitForIdle();
+  assert.equal(modelCalls,2);
+});
