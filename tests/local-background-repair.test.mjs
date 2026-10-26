@@ -49,15 +49,25 @@ test('repair refuses large, edge-touching, malformed rectangles and pixel source
  assert.throws(()=>interpolateRectPixels(img,{x:0,y:0,width:12,height:10}),/边缘/);
  assert.throws(()=>interpolateRectPixels({width:30,height:20,data:[]},{x:8,y:8,width:6,height:5}),/RGBA/);
 });
-test('canvas wrapper really writes reconstructed pixels but never invents image review approval',()=>{
- const img=fixture(80,60),damaged=new Uint8ClampedArray(img.data);fill(img,20,20,34,28);
- let stored=null;
- const ctx={getImageData:()=>({...img,data:new Uint8ClampedArray(img.data)}),
+test('canvas wrapper reads only a bounded sample ring and writes recovered pixels in place',()=>{
+ const img=fixture(80,60);fill(img,20,20,34,28);
+ let stored=null,read=null;
+ const ctx={getImageData:(x,y,width,height)=>{
+     read={x,y,width,height};
+     const data=new Uint8ClampedArray(width*height*4);
+     for(let py=0;py<height;py++)for(let px=0;px<width;px++){
+       const source=((y+py)*img.width+x+px)*4,target=(py*width+px)*4;
+       data.set(img.data.subarray(source,source+4),target);
+     }
+     return {width,height,data};
+   },
    putImageData:(data,x,y)=>{stored={data,x,y}}};
  repairCanvasRect(ctx,{kind:'repair',x:0.24,y:0.3,width:0.2,height:0.2},80,60);
- assert.equal(stored.x,0);assert.equal(stored.y,0);
- assert.equal(stored.data.data[(24*80+25)*4],175);
- assert.notDeepEqual([...stored.data.data],[...img.data]);
+ assert.ok(read.width<80&&read.height<60,'should not allocate whole-image pixel copy');
+ assert.equal(read.x,stored.x);assert.equal(read.y,stored.y);
+ const localX=25-stored.x,localY=24-stored.y;
+ assert.equal(stored.data.data[(localY*read.width+localX)*4],175);
+ assert.equal(img.data[(24*80+25)*4],0,'source bytes remain unchanged');
 });
 test('batch preview supports explicit bounded repair and repair-with-Russian modes',()=>{
  const proposals=proposeRussianOverlays([
