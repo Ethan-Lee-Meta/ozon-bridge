@@ -63,3 +63,22 @@ CLI 仅连接 `http://127.0.0.1:47831`，自行在进程内使用本机 CSRF tok
 `node scripts/bridge-cli.mjs run --id PRODUCT_ID` 会启动一个本机 pipeline 任务，执行：整理原图和 OCR → Codex 内容转换 → 严格验证并导入。命令立即返回任务 ID，不代表已经完成；AI 继续用 `workflow` 查看任务完成、失败或待补状态。缺图会保留明确的问题并停止，OCR 识别不全时由 Codex 逐图复查。
 
 该命令不会自动向 Ozon 发布、更新库存或绕过无品牌与图文审核。未配置图片托管时，最终图片仍需要托管并重新审核，发布须另行确认。
+
+## 智能体精简接口（2026-10-26）
+
+默认优先使用 `workflow --compact`，返回采集/转换任务的状态摘要，不返回完整提示词、来源图片列表或大段材料。只有排查时才使用不带 compact 的完整工作流接口。
+
+```sh
+node scripts/bridge-cli.mjs sku-options --id PARENT_ID
+node scripts/bridge-cli.mjs variants --id PARENT_ID --file selections.json
+node scripts/bridge-cli.mjs run --id PARENT_ID
+node scripts/bridge-cli.mjs workflow --compact
+node scripts/bridge-cli.mjs validate --id PARENT_ID
+node scripts/bridge-cli.mjs status --id PARENT_ID
+```
+
+`sku-options` 仅输出最多 30 条真实 SKU 组合和分组文字；`truncated=true` 时不可视为全量，必须缩小选择范围或到界面操作。`variants` 将文件交给原有后端验证：如果有真实 SKU 组合，不能组合不存在的颜色、容量或尺寸。命令创建本机销售 SKU 后不自动上传 Ozon。
+
+`run` 用母商品 ID 可以批量启动已经选定的所有子 SKU 转换任务；用子 SKU ID 只处理对应款式。失败的任务逐项返回，不会把未完成任务伪称成功。整组 `validate` 与 `publish --confirm PUBLISH` 会自动解析成全组 SKU，防止使用一个子 SKU 绕过同卡属性和字典核验。`status` 用母商品 ID 返回整组状态。对母商品尚未创建子 SKU 时，程序会明确阻止发布。
+
+Ozon 上传仍要求发布前新鲜预检、最终图片字节审核以及人明确授权。命令仅支持本机固定地址；发布结果不确定时绝不重试，需先检查 Ozon 回执和卖家后台。

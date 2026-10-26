@@ -221,3 +221,29 @@ test('Ozon variation selector clearly distinguishes heuristic names and live is_
  assert.match(prohibited,/不属于该 Ozon 类目的变体属性/);
  assert.match(prohibited,/data-wf-action="variant-multi-save" data-id="seat-rules" disabled/);
 });
+
+
+test('verified multidimensional SKU rows are preselected only when a real row exists',()=>{
+  const groups=[{name:'容量',values:[{label:'250ml'},{label:'500ml'}]},{name:'颜色',values:[{label:'银色'},{label:'黑色'}]}];
+  const combinations=[{selection:[{name:'容量',value:'250ml'},{name:'颜色',value:'银色'}],source_sku_id:'1'},
+    {selection:[{name:'容量',value:'500ml'},{name:'颜色',value:'黑色'}],source_sku_id:'2'}];
+  const product={id:'verified',source:{variant_groups:groups,sku_combinations:combinations}};
+  const selected={容量:['250ml','500ml'],颜色:['银色','黑色']};
+  const html=renderMultiVariantPicker(product,{selected,axis:'volume',axisLabel:'容量'});
+  assert.equal((html.match(/data-wf-variant-include=/g)||[]).length,2);
+  assert.match(html,/data-wf-variant-include="0" checked/);
+  assert.match(html,/data-wf-variant-include="1" checked/);
+  assert.equal(combinationsOf(selected,groups,20,combinations).length,2);
+  assert.equal(combinationsOf({容量:['250ml'],颜色:['黑色']},groups,20,combinations).length,0);
+  assert.doesNotMatch(html,/250ml \+ 黑色/);
+});
+test('simple colors and dimension labels are derived only from explicitly named groups',()=>{
+  const colors={id:'colors',source:{variant_groups:[{name:'颜色',values:[{label:'黑色+礼盒'},{label:'银色'}]}],sku_combinations:[{selection:[{name:'颜色',value:'黑色+礼盒'}]},{selection:[{name:'颜色',value:'银色'}]}]}};
+  const rendered=renderMultiVariantPicker(colors,{selected:{颜色:['黑色+礼盒','银色']},axis:'color',axisLabel:'颜色'});
+  assert.match(rendered,/data-wf-variant-value="0"[^>]*value="黑色"/);
+  assert.match(rendered,/data-wf-variant-value="1"[^>]*value="银色"/);
+  assert.doesNotMatch(rendered,/value="黑色\+礼盒"/);
+  const size={id:'size',source:{variant_groups:[{name:'尺寸',values:[{label:'40x40 cm+防尘袋'}]}],sku_combinations:[{selection:[{name:'尺寸',value:'40x40 cm+防尘袋'}]}]}};
+  const sized=renderMultiVariantPicker(size,{selected:{尺寸:['40x40 cm+防尘袋']},axis:'size',axisLabel:'尺寸'});
+  assert.match(sized,/data-wf-variant-value="0"[^>]*value="40×40 cm"/);
+});

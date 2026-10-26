@@ -45,3 +45,67 @@ test('CLI run schedules one server pipeline without publishing',async()=>{
   assert.equal(out[0].task_id,'pipeline-01');
   assert.equal(mock.calls.some(x=>x.route.includes('ozon/submit')),false);
 });
+
+
+test('single source SKU can be discovered and created by agent without scraping full state',async()=>{
+  const parent={id:'parent-01',variantSourceOnly:false,source:{
+    title:'不锈钢酒壶',variant_groups:[{name:'容量',values:[{label:'250ml'},{label:'500ml'}]}],
+    sku_combinations:[{selection:[{name:'容量',value:'250ml'}],source_sku_id:'123',image:'https://img.pddpic.com/250.jpg',price_evidence:{field:'group_price',raw:'2990'}}]
+  }};
+  const scoped={...state,products:[parent]},items=[];
+  const mock=mocked((route,opts)=>route==='/api/state'?scoped:{parent_id:parent.id,created:[{id:'child-01'}],reused:[]});
+  await runBridgeCli(['sku-options','--id',parent.id],{...mock,output:x=>items.push(x)});
+  assert.equal(items[0].verified_combinations,1);
+  assert.equal(items[0].combinations[0].source_sku_id,'123');
+  assert.equal(JSON.stringify(items[0]).includes('https://img.pddpic.com'),false,'compact output must not repeat image URLs');
+  assert.deepEqual(mock.calls.map(x=>x.route),['/api/state']);
+});
+test('family validate always includes all children; publish submits exactly once and never without confirmation',async()=>{
+  const family={...state,products:[
+    {id:'parent',variantSourceOnly:true,source:{title:'母商品'}},
+    {id:'child-a',variantParentId:'parent',source:{title:'250ml'},status:'converted'},
+    {id:'child-b',variantParentId:'parent',source:{title:'500ml'},status:'converted'}
+  ]};
+  const check=mocked(route=>route==='/api/state'?family:{results:[{id:'child-a',valid:false}],validationToken:null}),lines=[];
+  await runBridgeCli(['validate','--id','child-a'],{...check,output:x=>lines.push(x)});
+  assert.deepEqual(JSON.parse(check.calls.at(-1).body).ids,['child-a','child-b']);
+  assert.equal(lines[0].valid,false);
+  const none=mocked(()=>{throw new Error('No API calls allowed without --confirm');});
+  await assert.rejects(runBridgeCli(['publish','--id','parent'],{...none}),/confirm PUBLISH/);
+  assert.equal(none.calls.length,0);
+  const post=mocked(route=>route==='/api/state'?family:route==='/api/ozon/validate'?{results:[{valid:true},{valid:true}],validationToken:'secret-live'}:{job:{id:'batch-01',status:'submitted'},taskId:123}),published=[];
+  await runBridgeCli(['publish','--id','child-b','--confirm','PUBLISH'],{...post,output:x=>published.push(x)});
+  assert.deepEqual(JSON.parse(post.calls.find(x=>x.route==='/api/ozon/validate').body).ids,['child-a','child-b']);
+  assert.deepEqual(JSON.parse(post.calls.find(x=>x.route==='/api/ozon/submit').body).ids,['child-a','child-b']);
+  assert.equal(post.calls.filter(x=>x.route==='/api/ozon/submit').length,1);
+  assert.equal(JSON.stringify(published).includes('secret-live'),false);
+});
+test('parent run schedules each existing child but never parent; a child run is isolated',async()=>{
+  const group={...state,products:[
+    {id:'parent',variantSourceOnly:true,source:{}},
+    {id:'one',variantParentId:'parent',source:{}},
+    {id:'two',variantParentId:'parent',source:{}}
+  ]};
+  const mock=mocked(route=>route==='/api/state'?group:{task:{id:'task-01',status:'running'}}),out=[];
+  await runBridgeCli(['run','--id','parent'],{...mock,output:x=>out.push(x)});
+  assert.deepEqual(mock.calls.map(x=>x.route),['/api/state','/api/products/one/pipeline','/api/products/two/pipeline']);
+  assert.equal(out[0].tasks.length,2);
+  const isolated=mocked(route=>route==='/api/state'?group:{task:{id:'task-02',status:'running'}}),result=[];
+  await runBridgeCli(['run','--id','one'],{...isolated,output:x=>result.push(x)});
+  assert.deepEqual(isolated.calls.map(x=>x.route),['/api/state','/api/products/one/pipeline']);
+  assert.equal(result[0].task_id,'task-02');
+});
+test('compact workflow hides prompts and secrets while returning task statuses',async()=>{
+  const wf={
+    prompts:{fixed_rules:'prompt-private-large',instructions:'not-for-agent-context'},extension:{connected:true},capabilities:{codex:{available:true}},
+    captures:[{id:'capture-1',status:'completed',product_id:'x',message:'采集完成'}],
+    tasks:[{id:'job-1',product_id:'x',type:'pipeline',status:'completed',output:{phase:'converted',usage:{input_tokens:100,output_tokens:50}}}]
+  };
+  const mock=mocked(()=>wf),out=[];
+  await runBridgeCli(['workflow','--compact'],{...mock,output:x=>out.push(x)});
+  assert.equal(out[0].codex_available,true);
+  assert.equal(out[0].tasks[0].phase,'converted');
+  assert.equal(out[0].tasks[0].usage.input_tokens,100);
+  assert.ok(!JSON.stringify(out[0]).includes('prompt-private-large'));
+  assert.ok(!JSON.stringify(out[0]).includes('not-for-agent-context'));
+});

@@ -71,11 +71,22 @@ export function combinationsOf(selected,groups,max=20,verified=[]) {
   return combinations;
 }
 function suggestedValue(combination,axis) {
-  if(axis!=='volume')return '';
-  const text=combination.map(x=>x.value).join(' ');
-  const matches=[...text.matchAll(/(\d+(?:\.\d+)?)\s*(毫升|ml|升|l)(?![a-z])/gi)].map(x=>x[1]+' '+(/^(升|l)$/i.test(x[2])?'L':'ml'));
-  const unique=[...new Set(matches)];
-  return unique.length===1?unique[0]:'';
+  if(axis==='volume'){
+    const text=combination.map(x=>x.value).join(' ');
+    const matches=[...text.matchAll(/(\d+(?:\.\d+)?)\s*(毫升|ml|升|l)(?![a-z])/gi)].map(x=>x[1]+' '+(/^(升|l)$/i.test(x[2])?'L':'ml'));
+    const unique=[...new Set(matches)];
+    return unique.length===1?unique[0]:'';
+  }
+  // Only derive display values from explicitly labeled options; never infer
+  // gifts, model compatibility, brand or unverified measurements.
+  const group=combination.filter(x=>axis==='color'?/^(颜色|颜色分类|色号|color|colour)$/i.test(x.name):axis==='size'?/^(尺寸|尺码|size)$/i.test(x.name):false);
+  if(group.length!==1)return '';
+  if(axis==='color'){
+    const match=group[0].value.trim().match(/^(黑色|白色|银色|灰色|蓝色|红色|绿色|金色|米色|棕色|黄色|粉色|紫色)(?=$|[\s+＋/（(])/);
+    return match?.[1]||'';
+  }
+  const match=group[0].value.trim().match(/^(\d+(?:\.\d+)?\s*[×xX*]\s*\d+(?:\.\d+)?\s*(?:cm|mm|厘米|毫米))(?=$|[\s+＋/（(])/i);
+  return match?.[1].replace(/\s*[xX*]\s*/g,'×').replace(/\s+/g,' ').trim()||'';
 }
 export function renderMultiVariantPicker(product,{selected={},axis='volume',axisLabel='',attributeId=null,values={},included=[],notes='',recommendation=null}={}){
   const groups=product.source?.variant_groups||[];
@@ -97,7 +108,7 @@ export function renderMultiVariantPicker(product,{selected={},axis='volume',axis
   }).join('')}</div></fieldset>`).join('');
   const chosen=combos===null?'<p class="wb-sku-error">候选组合超过20个。请减少勾选的规格；不会自动创建未核实的组合。</p>':!combos?.length?'<p>请先从上方选择一个或多个进货规格。</p>':`<div class="wb-sku-combos"><p class="wb-sku-footnote">下面每行是一个独立采购 SKU。${product.source?.sku_combinations?.length?'仅显示采集到的真实 SKU 行；原始报价和库存仍需核实。':'只有规格选项没有真实 SKU 行，请逐项确认组合真实存在。'}Ozon 显示值可以自己改。</p>${combos.map((selection,index)=>{
     const key=JSON.stringify(selection);
-    const checked=included.includes(key)||(groups.length===1&&!Object.hasOwn(values,key)&&included.length===0);
+    const checked=included.includes(key)||((Boolean(product.source?.sku_combinations?.length)||groups.length===1)&&!Object.hasOwn(values,key)&&included.length===0);
     const value=values[key]??suggestedValue(selection,axis);
     return `<div class="wb-sku-combo"><label class="wb-sku-combo-select"><input type="checkbox" data-wf-variant-include="${index}" ${checked?'checked':''}><span>${esc(selection.map(x=>x.value).join(' + '))}</span></label><label>${esc(label)}（Ozon 买家端）<input data-wf-variant-value="${index}" maxlength="100" value="${esc(value)}" placeholder="例如：500 ml，或自定义名称"></label></div>`;
   }).join('')}</div>`;
@@ -289,7 +300,11 @@ export function installWorkbench({api,refresh,getState,getWorkflow,toast,copy,pu
         variantSelection=Object.fromEntries((product.source?.selected_variant||[]).map(item=>[item.name,item.value]));
         const values=product.source?.variant_groups?.flatMap(g=>g.values.map(v=>v.label))||[];
         const guessVolume=values.some(v=>/(?:\d+(?:\.\d+)?)\s*(?:ml|毫升|升|l)/i.test(v));
-        multiVariantState={selected:{},axis:guessVolume?'volume':'custom',axisLabel:guessVolume?'容量':'自定义',attributeId:null,values:{},included:[],recommendation:null,dirty:false};
+        const groupNames=(product.source?.variant_groups||[]).map(g=>g.name);
+        const guessColor=groupNames.some(name=>/^(颜色|颜色分类|色号)$/.test(name));
+        const guessSize=groupNames.some(name=>/^(尺寸|尺码)$/.test(name));
+        const inferred=guessVolume?'volume':guessColor?'color':guessSize?'size':'custom';
+        multiVariantState={selected:{},axis:inferred,axisLabel:ozonAxisLabels[inferred]||'自定义',attributeId:null,values:{},included:[],recommendation:null,dirty:false};
         dialog(`${productLabel(product)} · 多选销售规格`,renderMultiVariantPicker(product,multiVariantState));
         // No Ozon credentials leave a transparent heuristic; live data, when
         // available, overrides unmodified defaults only.
