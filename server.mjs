@@ -6,7 +6,8 @@ import { randomBytes, randomUUID, createHash, timingSafeEqual } from 'node:crypt
 import { Store } from './lib/store.mjs';
 import { normalizeSource, sourceHash } from './lib/capture.mjs';
 import { InputError, VERSION, envelope, selectProducts, checkDraftShape, conversionSchema, sourceSchema, sourceTemplate, blankDraft, validateSchema } from './lib/formats.mjs';
-import { parseImageEditRequest } from './lib/image-edit.mjs';
+import { parseImageEditRequest, inspectEditedPng } from './lib/image-edit.mjs';
+import { validateAiEditSelection, requestImageEdit, IMAGE_MODEL } from './lib/ai-image-edit.mjs';
 import { createBatch, readBatchFile } from './lib/handoff.mjs';
 import { downloadImages } from './lib/images.mjs';
 import * as ozon from './lib/ozon.mjs';
@@ -40,11 +41,16 @@ function json(res, data, status = 200) { res.writeHead(status, { 'Content-Type':
 function attachment(res, content, filename, type = 'application/json') { res.writeHead(200, { 'Content-Type': `${type}; charset=utf-8`, 'Content-Disposition': `attachment; filename="${filename}"`, 'Cache-Control': 'no-store' }); res.end(typeof content === 'string' ? content : JSON.stringify(content, null, 2)); }
 function binaryAttachment(res, bytes, filename, type) { res.writeHead(200, { 'Content-Type': type, 'Content-Disposition': `attachment; filename="${filename}"`, 'Cache-Control': 'no-store' }); res.end(bytes); }
 
-export async function createApp({ directory = path.join(ROOT, 'data'), port = 47831, ozonOptions = {}, imageOptions = {}, workflowOptions = {} } = {}) {
+export async function createApp({ directory = path.join(ROOT, 'data'), port = 47831, ozonOptions = {}, imageOptions = {}, workflowOptions = {}, imageEditOptions = {} } = {}) {
   const store = await new Store(directory).init();
   const csrfToken = randomBytes(32).toString('hex');
   const validations = new Map();
   const imageDownloads = new Map();
+  const aiImagePreviews = new Map();
+  const aiImageAttempts = new Map();
+  const imageEditKey = imageEditOptions.apiKey ?? process.env.OPENAI_API_KEY ?? '';
+  const imageEditModel = imageEditOptions.model ?? IMAGE_MODEL;
+  const aiEditFetch = imageEditOptions.fetchImpl ?? fetch;
   let apiKey = '';
   let activePort = port;
   const credentials = () => ({ clientId: store.state.settings.clientId, apiKey });
@@ -432,6 +438,119 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
           images: [...bundle.jsonPackage.images.map(image => ({ filename: image.filename, url: image.source_url || null, local_url: `/api/products/${p.id}/materials-image/${image.sha256}`, sha256: image.sha256, origin: image.role, status: 'cached', bytes: image.bytes })), ...bundle.manifest.missing.map(image => ({ filename: image.filename, url: image.source_url || null, sha256: null, origin: image.role, status: 'missing', reason: image.reason }))],
           conversion: p.draft ?? null, content_review: p.contentReview ?? null, notes: p.conversionNotes ?? '', pricing_input: p.pricingInput ?? null, pricing_report: p.pricingReport ?? null, manifest: bundle.manifest, manual_publication: p.manualPublication ?? null });
         return;
+      }
+      if(route==='/api/ai-image-status'&&req.method==='GET'){
+        json(res,{configured:Boolean(imageEditKey),model:imageEditModel,external_upload:true,
+          note:'使用你自己配置的 OpenAI API 额度。AI 图像编辑可能计费，必须明确确认；本机不会自动调用或发布商品。'});
+        return;
+      }
+      match = route.match(/^\/api\/products\/([a-zA-Z0-9-]+)\/ai-image-preview$/);
+      if(match && req.method==='POST'){
+        const id=match[1],original=find(store.snapshot().products,id);
+        if(locked(original)||original.status==='imported'||!original.draft)
+          throw new InputError('AI 修图只接受尚未发布且已有草稿的商品。',409);
+        if(!imageEditKey)throw new InputError('先在启动商品桥前设置 OPENAI_API_KEY，本机不会自动扣费。',409);
+        if(store.state.workflowTasks.some(t=>t.product_id===id&&t.status==='running'))
+          throw new InputError('该 SKU 有其他任务运行，不能并发 AI 修图。',409);
+        const input=await readJson(req,8*1024*1024),bundle=await localBundle(original);
+        const selected=validateAiEditSelection(input,original,bundle.jsonPackage.images);
+        const asset=bundle.jsonPackage.images.find(image=>image.sha256===selected.source_sha256);
+        const file=asset&&bundle.files.find(item=>item.name===asset.filename);
+        if(!asset||!file)throw new InputError('原图备份已损坏或不存在，未调用付费图片服务。',409);
+        if(asset.media_type==='image/png'){
+          const dimensions=inspectEditedPng(file.bytes);
+          if(dimensions.width!==selected.mask_dimensions.width||dimensions.height!==selected.mask_dimensions.height)
+            throw new InputError('AI 修复遮罩和核验的 PNG 原图尺寸不一致，未调用付费服务。');
+        }
+        const identifier=createHash('sha256').update(JSON.stringify({id,source_hash:original.sourceHash,
+          revision:original.revision,sha:selected.source_sha256,operations:selected.operations,
+          mask_digest:createHash('sha256').update(selected.mask).digest('hex')})).digest('hex');
+        const cutoff=Date.now()-3600000;
+        for(const [key,item]of aiImageAttempts)if(item.time<cutoff&&item.status!=='running')aiImageAttempts.delete(key);
+        const prior=aiImageAttempts.get(identifier);
+        if(prior){
+          if(prior.status==='done'&&aiImagePreviews.has(prior.previewId)){
+            const cached=aiImagePreviews.get(prior.previewId);
+            json(res,{preview_id:prior.previewId,sha256:cached.sha256,width:cached.width,height:cached.height,
+              image_base64:cached.bytes.toString('base64'),model:cached.model,reused:true,
+              review_required:true,publish_ready:false});return;
+          }
+          throw new InputError('本次付费图像请求已发起或结果不确定；为避免重复计费，本机禁止自动重试。',409);
+        }
+        if([...aiImageAttempts.values()].some(a=>a.productId===id&&a.status==='running'))
+          throw new InputError('该 SKU 已有运行中的 AI 修图请求，请勿重复提交。',409);
+        aiImageAttempts.set(identifier,{time:Date.now(),productId:id,status:'running'});
+        let result;
+        try{
+          result=await requestImageEdit({apiKey:imageEditKey,sourceBytes:file.bytes,sourceMediaType:asset.media_type,
+            mask:selected.mask,operations:selected.operations,fetchImpl:aiEditFetch,model:imageEditModel});
+        }catch(error){
+          aiImageAttempts.set(identifier,{time:Date.now(),productId:id,status:'unknown'});
+          throw error;
+        }
+        const previewId=randomUUID();
+        aiImagePreviews.set(previewId,{productId:id,sourceHash:original.sourceHash,revision:original.revision,
+          sourceSha:selected.source_sha256,maskSha:createHash('sha256').update(selected.mask).digest('hex'),
+          bytes:result.bytes,sha256:result.sha256,width:result.width,height:result.height,
+          model:result.model,request_id:result.request_id,operations:selected.operations,time:Date.now()});
+        aiImageAttempts.set(identifier,{time:Date.now(),productId:id,status:'done',previewId});
+        json(res,{preview_id:previewId,sha256:result.sha256,width:result.width,height:result.height,
+          image_base64:result.bytes.toString('base64'),model:result.model,
+          review_required:true,publish_ready:false,
+          note:'这是已计费的 AI 修图预览，但尚未写入商品草稿。AI 可能更改遮罩外内容，请逐张对比原图；只有明确接受后才能保存。'});
+        return;
+      }
+      match = route.match(/^\/api\/products\/([a-zA-Z0-9-]+)\/ai-image-apply$/);
+      if(match&&req.method==='POST'){
+        const id=match[1],input=await readJson(req,2048);
+        if(Object.keys(input).some(key=>!['preview_id','confirm'].includes(key))||
+          typeof input.preview_id!=='string'||input.confirm!=='SAVE_AI_EDIT')
+          throw new InputError('必须明确选择已生成的预览并确认保存。');
+        const candidate=aiImagePreviews.get(input.preview_id);
+        if(!candidate||candidate.productId!==id||Date.now()-candidate.time>20*60000)
+          throw new InputError('AI 预览已失效或不属于当前商品，请重新检查。',409);
+        if(candidate.saving)throw new InputError('预览图片正在保存，请勿重复提交。',409);
+        candidate.saving=true;
+        try{
+          const original=find(store.snapshot().products,id);
+          if(locked(original)||original.status==='imported'||!original.draft||
+            original.sourceHash!==candidate.sourceHash||original.revision!==candidate.revision||
+            store.state.workflowTasks.some(t=>t.product_id===id&&t.status==='running'))
+            throw new InputError('来源、草稿或任务状态已经变化，不能接受旧 AI 图片。',409);
+          const existing=original.convertedImages||[],replaceIndex=existing.findIndex(image=>image.sha256===candidate.sourceSha);
+          if(existing.some(image=>image.sha256===candidate.sha256))
+            throw new InputError('相同的 AI 成品已存在。',409);
+          if(replaceIndex<0&&existing.length>=30)
+            throw new InputError('每件商品最多保存30张转换图片。',413);
+          const [saved]=await persistConvertedAssets([{productId:id,filename:'ai-reviewed-preview.png',
+            sha256:candidate.sha256,media_type:'image/png',extension:'png',buffer:candidate.bytes}]);
+          const applied=await store.transact(state=>{
+            const current=find(state.products,id);
+            if(locked(current)||current.status==='imported'||!current.draft||
+               current.revision!==candidate.revision||current.sourceHash!==candidate.sourceHash)
+              throw new InputError('商品版本在保存时发生变化，未覆盖原草稿。',409);
+            const assets=[...(current.convertedImages||[])],item={...saved};
+            delete item.productId;
+            if(replaceIndex>=0)assets[replaceIndex]=item;else assets.push(item);
+            current.convertedImages=assets;
+            current.draft.images=[];
+            current.draft.missing_fields=[...new Set([...(current.draft.missing_fields||[]),'converted_images_public_urls'])];
+            current.contentReview=null;
+            current.imageEditHistory=[...(current.imageEditHistory||[]).slice(-49),{
+              source_hash:current.sourceHash,source_sha256:candidate.sourceSha,output_sha256:candidate.sha256,
+              dimensions:{width:candidate.width,height:candidate.height},
+              operations:candidate.operations,edited_at:now(),method:'external_ai_image_edit',
+              model:candidate.model,mask_sha256:candidate.maskSha,provider_request_id:candidate.request_id
+            }];
+            current.status='converted';current.revision++;current.updatedAt=now();
+            return {product_id:id,sha256:candidate.sha256,revision:current.revision,
+              local_url:'/api/products/'+id+'/materials-image/'+candidate.sha256,
+              review_required:true,publish_ready:false,
+              note:'AI PNG 已保存为当前 SKU 待审核成品，原图未覆盖；旧 CDN 图片地址和视觉审核已重置。'};
+          });
+          aiImagePreviews.delete(input.preview_id);
+          validations.clear();json(res,applied);return;
+        }finally{candidate.saving=false;}
       }
       match = route.match(/^\/api\/products\/([a-zA-Z0-9-]+)\/image-edit$/);
       if (match && req.method === 'POST') {
