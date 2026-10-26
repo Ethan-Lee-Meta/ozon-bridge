@@ -786,7 +786,7 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
         })); return;
       }
       if (route === '/api/shutdown' && req.method === 'POST') { await readJson(req); json(res, { stopped: true }); setTimeout(() => server.close(), 100); return; }
-      if (req.method === 'GET' && ['/', '/index.html', '/styles.css', '/app.js', '/workbench.js', '/browser-download.js', '/workbench.css'].includes(route)) {
+      if (req.method === 'GET' && ['/', '/index.html', '/styles.css', '/app.js', '/workbench.js', '/browser-download.js', '/image-editor.js', '/workbench.css'].includes(route)) {
         const file = route === '/' ? 'index.html' : route.slice(1); const type = file.endsWith('.css') ? 'text/css' : file.endsWith('.js') ? 'text/javascript' : 'text/html';
         res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'");
         res.writeHead(200, { 'Content-Type': `${type}; charset=utf-8`, 'Cache-Control': 'no-store' }); res.end(await readFile(path.join(ROOT, 'public', file))); return;
