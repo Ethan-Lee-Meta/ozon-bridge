@@ -166,7 +166,7 @@ test('CLI image-edit safely imports locally generated image data without printin
  const payload={source_hash:'a'.repeat(64),source_sha256:'b'.repeat(64),revision:9,
    operations:[{kind:'cover',x:0.1,y:0.1,width:0.2,height:0.2,color:'#ffffff'}],content_base64:encoded};
  await writeFile(filename,JSON.stringify(payload));
- const mock=mocked(()=>({product_id:'product-01',sha256:'c'.repeat(64),source_sha256:payload.source_sha256,
+ const mock=mocked(route=>route==='/api/state'?state:({product_id:'product-01',sha256:'c'.repeat(64),source_sha256:payload.source_sha256,
    local_url:'/api/products/product-01/materials-image/'+'c'.repeat(64),
    revision:10,review_required:true,note:'保存成功'}));
  const out=[];
