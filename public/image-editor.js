@@ -45,7 +45,11 @@ export function drawImageOperations(ctx,img,operations,width,height){
       const text=operation.text.trim();
       const lines=text.split(/\n/).filter(Boolean).slice(0,6);
       if(!lines.length)continue;
-      const r=parseInt(operation.color.slice(1,3),16),g=parseInt(operation.color.slice(3,5),16),b=parseInt(operation.color.slice(5,7),16);
+      let r=parseInt(operation.color.slice(1,3),16),g=parseInt(operation.color.slice(3,5),16),b=parseInt(operation.color.slice(5,7),16);
+      if(operation.kind==='repair-text'){
+        const pixel=ctx.getImageData(Math.max(0,Math.floor(x+w/2)),Math.max(0,Math.floor(y+h/2)),1,1).data;
+        [r,g,b]=pixel;
+      }
       ctx.fillStyle=(r*299+g*587+b*114)/1000>=145?'#111111':'#ffffff';
       ctx.textAlign='center';ctx.textBaseline='middle';
       let size=Math.min(h/(lines.length*1.25),Math.max(10,width*0.08));
