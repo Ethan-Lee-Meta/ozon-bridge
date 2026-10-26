@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runBridgeCli, parseArguments, BRIDGE_ORIGIN } from '../scripts/bridge-cli.mjs';
+import { writeFile, mkdtemp, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 
 const state = { csrfToken: 'csrf-private-example', settings: { apiKey: 'api-private-example', pairToken: 'pair-private-example' }, products: [{ id: 'product-01', status: 'converted', source: { title: '七件套' }, sourceHash: 'a'.repeat(64), draft: { offer_id: 'KIT-01' } }], jobs: [] };
 function mocked(handler) { const calls = []; return { calls, fetchImpl: async (url, options = {}) => { assert.ok(url.startsWith(BRIDGE_ORIGIN + '/api/')); calls.push({ route: url.slice(BRIDGE_ORIGIN.length), ...options }); const value = await handler(url.slice(BRIDGE_ORIGIN.length), options); return new Response(JSON.stringify(value), { status: 200, headers: { 'Content-Type': 'application/json' } }); } }; }
@@ -153,4 +156,24 @@ test('image-plan reads compact work list without secrets; --auto-host opts in ex
   assert.equal(JSON.parse(mock.calls.at(-1).body).force,undefined);
   assert.equal(result[0].task_id,'convert-and-host');
   assert.throws(()=>parseArguments(['run','--unsupported']),/未知/);
+});
+
+
+test('CLI image-edit safely imports locally generated image data without printing source Base64',async t=>{
+ const directory=await mkdtemp(path.join(os.tmpdir(),'bridge-edit-cli-'));
+ t.after(()=>rm(directory,{recursive:true,force:true}));
+ const filename=path.join(directory,'image-edit.json'),encoded=Buffer.from('not-a-real-png-only-cli-mock').toString('base64');
+ const payload={source_hash:'a'.repeat(64),source_sha256:'b'.repeat(64),revision:9,
+   operations:[{kind:'cover',x:0.1,y:0.1,width:0.2,height:0.2,color:'#ffffff'}],content_base64:encoded};
+ await writeFile(filename,JSON.stringify(payload));
+ const mock=mocked(()=>({product_id:'product-01',sha256:'c'.repeat(64),source_sha256:payload.source_sha256,
+   local_url:'/api/products/product-01/materials-image/'+'c'.repeat(64),
+   revision:10,review_required:true,note:'保存成功'}));
+ const out=[];
+ await runBridgeCli(['image-edit','--id','product-01','--file',filename],{...mock,output:x=>out.push(x)});
+ assert.equal(mock.calls.at(-1).route,'/api/products/product-01/image-edit');
+ assert.equal(JSON.parse(mock.calls.at(-1).body).content_base64,encoded);
+ assert.equal(out[0].review_required,true);
+ assert.equal(out[0].publish_ready,false);
+ assert.equal(JSON.stringify(out).includes(encoded),false);
 });
