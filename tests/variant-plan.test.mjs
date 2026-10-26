@@ -93,3 +93,46 @@ test('HTTP creates each PDD choice as independent Ozon child SKU and refuses dup
  const validateOne=await request('/api/ozon/validate','POST',{ids:[children[0].id]});
  assert.ok(validateOne.data.results[0].errors.some(e=>e.includes('整组')));
 });
+
+
+test('verified SKU rows reject fabricated cartesian combinations and preserve raw price evidence',()=>{
+  const matrix=normalizeSource({
+    ...source,variant_groups:[
+      {name:'容量',values:[{label:'250ml'},{label:'500ml'}]},
+      {name:'颜色',values:[{label:'银色'},{label:'黑色'}]}
+    ],
+    sku_combinations:[
+      {source_sku_id:'100',selection:[{name:'容量',value:'250ml'},{name:'颜色',value:'银色'}],image:'https://img.pddpic.com/250.jpg',price_evidence:{field:'group_price',raw:'2990'}},
+      {source_sku_id:'200',selection:[{name:'容量',value:'500ml'},{name:'颜色',value:'黑色'}],image:'https://img.pddpic.com/500.jpg',price_evidence:{field:'group_price',raw:'3990'}}
+    ]
+  });
+  const verified=[{selection:matrix.sku_combinations[0].selection,ozon_value:'250 ml'},{selection:matrix.sku_combinations[1].selection,ozon_value:'500 ml'}];
+  const args={axis:'volume',axis_label:'容量',variants:verified};
+  assert.equal(normalizeVariantPlan(matrix,args).variants.length,2);
+  assert.throws(()=>normalizeVariantPlan(matrix,{...args,variants:[{selection:[{name:'容量',value:'250ml'},{name:'颜色',value:'黑色'}],ozon_value:'250 ml'}]}),/真实 SKU/);
+  assert.throws(()=>normalizeSource({...matrix,selected_variant:[{name:'容量',value:'250ml'},{name:'颜色',value:'黑色'}]}),/真实 SKU/);
+  assert.deepEqual(normalizeSource({...matrix,selected_variant:verified[0].selection}).sku_combinations[0].price_evidence,{field:'group_price',raw:'2990'});
+  assert.notEqual(sourceHash(matrix),sourceHash({...matrix,sku_combinations:[{...matrix.sku_combinations[0],price_evidence:{field:'group_price',raw:'2991'}},matrix.sku_combinations[1]]}));
+  assert.throws(()=>normalizeSource({...matrix,sku_combinations:[matrix.sku_combinations[0],matrix.sku_combinations[0]]}),/不能重复/);
+  assert.throws(()=>normalizeSource({...matrix,sku_combinations:[{...matrix.sku_combinations[0],source_sku_id:'secret'}]}),/编号无效/);
+});
+
+test('HTTP variant creation rejects rows absent from the real SKU list',async t=>{
+  const directory=await mkdtemp(path.join(os.tmpdir(),'pdd-verified-variants-'));
+  t.after(()=>rm(directory,{recursive:true,force:true}));
+  const app=await createApp({directory,port:0});await app.listen();t.after(()=>app.close());
+  const base=`http://127.0.0.1:${app.port}`,token=(await(await fetch(base+'/api/state')).json()).csrfToken;
+  const skuSource={...source,variant_groups:[{name:'颜色',values:[{label:'黑色'},{label:'白色'}]},{name:'尺码',values:[{label:'M'},{label:'L'}]}],
+    sku_combinations:[{selection:[{name:'颜色',value:'黑色'},{name:'尺码',value:'M'}],source_sku_id:'101',image:'https://img.pddpic.com/black.jpg'},
+      {selection:[{name:'颜色',value:'白色'},{name:'尺码',value:'L'}],source_sku_id:'102',image:'https://img.pddpic.com/white.jpg'}]};
+  const req=async(route,data)=>{const r=await fetch(base+route,{method:'POST',headers:{'Content-Type':'application/json','X-App-Token':token},body:JSON.stringify(data)});return {status:r.status,body:await r.json()};};
+  const parent=(await req('/api/capture',skuSource)).body.product;
+  const uri=`/api/products/${parent.id}/variants`;
+  const wrong=await req(uri,{axis:'color',axis_label:'颜色',variants:[{selection:[{name:'颜色',value:'黑色'},{name:'尺码',value:'L'}],ozon_value:'黑色'}]});
+  assert.equal(wrong.status,400);
+  const good=await req(uri,{axis:'color',axis_label:'颜色',variants:[{selection:skuSource.sku_combinations[0].selection,ozon_value:'黑色'}]});
+  assert.equal(good.status,200,JSON.stringify(good.body));
+  const child=app.store.state.products.find(v=>v.variantParentId===parent.id);
+  assert.equal(child.source.images[0],'https://img.pddpic.com/black.jpg');
+  assert.equal(child.source.sku_combinations.length,2);
+});
