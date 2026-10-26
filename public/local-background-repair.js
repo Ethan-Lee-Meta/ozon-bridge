@@ -52,12 +52,14 @@ export function repairCanvasRect(ctx,operation,canvasWidth,canvasHeight){
   validateRepairBox(operation);
   if(!ctx||typeof ctx.getImageData!=='function'||typeof ctx.putImageData!=='function')
     throw new Error('当前浏览器不能读取 Canvas 像素进行本地修复。');
-  const image=ctx.getImageData(0,0,canvasWidth,canvasHeight);
-  const next=interpolateRectPixels(image,{
-    x:operation.x*canvasWidth,y:operation.y*canvasHeight,
-    width:operation.width*canvasWidth,height:operation.height*canvasHeight
-  });
+  validateRepairPixelBox(operation,canvasWidth,canvasHeight);
+  const x0=Math.floor(operation.x*canvasWidth),y0=Math.floor(operation.y*canvasHeight);
+  const x1=Math.ceil((operation.x+operation.width)*canvasWidth),y1=Math.ceil((operation.y+operation.height)*canvasHeight);
+  // Read only the box plus a 2px sample ring, not the entire 2400px Canvas:
+  // this avoids allocating tens of megabytes per OCR region.
+  const patch=ctx.getImageData(x0-2,y0-2,x1-x0+4,y1-y0+4);
+  const next=interpolateRectPixels(patch,{x:2,y:2,width:x1-x0,height:y1-y0});
+  patch.data.set(next.data);
   // Keep undo/reset deterministic: caller redraws from the original every time.
-  image.data.set(next.data);
-  ctx.putImageData(image,0,0);
+  ctx.putImageData(patch,x0-2,y0-2);
 }
