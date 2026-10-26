@@ -7,12 +7,15 @@ const rows=[
  {selection:[{name:'容量/赠品',value:'250ml+送漏斗'}],source_sku_id:'PDD-101',image:'https://pddpic.com/250.png'},
  {selection:[{name:'容量/赠品',value:'500ml+送杯子'}],source_sku_id:'PDD-102',image:'https://pddpic.com/500.png'}
 ];
-const source=(id,title,extras={})=>({
- id,productNo:id==='nine'?9:10,sourceHash:sha,
- source:{url:'https://mobile.yangkeduo.com/goods1.html?goods_id='+(id==='nine'?'853664129919':'120099999'),
-   title,capturedAt:'2026-10-26T10:00:00Z',variant_groups:group,sku_combinations:rows,...extras.source},
- ...extras
-});
+const source=(id,title,extras={})=>{
+ const {source:sourcePatch={},...rest}=extras;
+ return {
+   id,productNo:id==='nine'?9:10,sourceHash:sha,
+   source:{url:'https://mobile.yangkeduo.com/goods1.html?goods_id='+(id==='nine'?'853664129919':'120099999'),
+     title,capturedAt:'2026-10-26T10:00:00Z',variant_groups:group,sku_combinations:rows,...sourcePatch},
+   ...rest
+ };
+};
 const chosen=(name,value,skuId)=>({id:skuId,variantParentId:'flask',productNo:Number(skuId.slice(-1))+10,
   sourceHash:sha,status:'converted',source:{url:'https://mobile.yangkeduo.com/goods1.html?goods_id=120099999',
   title:'不锈钢酒壶',selected_variant:[{name,value}],ozon_variant:{axis:'volume',value:value.includes('250')?'250 ml':'500 ml'}},
