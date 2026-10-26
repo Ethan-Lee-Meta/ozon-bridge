@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { inflateSync } from 'node:zlib';
 import { createApp } from '../server.mjs';
 import { blankDraft } from '../lib/formats.mjs';
+import { sourceImageDimensions } from '../lib/image-dimensions.mjs';
 import { requestImageEdit,validateAiEditSelection,buildAiEditPrompt,makeTrustedMaskPng,IMAGE_MODEL } from '../lib/ai-image-edit.mjs';
 
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP8//8/AwMDEwMDAwMDAwAkBgMB/DXemwAAAABJRU5ErkJggg==','base64');
@@ -154,4 +155,19 @@ test('provider failure does not insert a draft image and does not automatically 
  assert.equal(requests,1);
  const after=f.app.store.state.products.find(x=>x.id===f.id);
  assert.equal(after.convertedImages?.length||0,0);
+});
+
+
+test('source image dimensions reject mismatched and oversized masks for PNG/JPEG/WebP',()=>{
+ assert.deepEqual(sourceImageDimensions(png,'image/png'),{width:2,height:2});
+ // Minimal SOF0 JPEG dimension metadata, used only to read bounds (not full image decoding).
+ const jpeg=Buffer.from([0xff,0xd8,0xff,0xc0,0,17,8,0,16,0,32,3,1,0x11,0,2,0x11,0,3,0x11,0]);
+ assert.deepEqual(sourceImageDimensions(jpeg,'image/jpeg'),{width:32,height:16});
+ const webp=Buffer.alloc(30);
+ webp.write('RIFF',0);webp.write('WEBP',8);webp.write('VP8X',12);
+ webp.writeUIntLE(39,24,3);webp.writeUIntLE(19,27,3);
+ assert.deepEqual(sourceImageDimensions(webp,'image/webp'),{width:40,height:20});
+ webp.writeUIntLE(999999,24,3);
+ assert.throws(()=>sourceImageDimensions(webp,'image/webp'),/尺寸/);
+ assert.throws(()=>sourceImageDimensions(Buffer.from('not-an-image'),'image/jpeg'),/原图|字节/);
 });
