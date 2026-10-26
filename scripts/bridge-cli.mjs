@@ -20,6 +20,7 @@ node scripts/bridge-cli.mjs sku-options --id PDD_PARENT_ID
 node scripts/bridge-cli.mjs variants --id PDD_PARENT_ID --file selections.json
 node scripts/bridge-cli.mjs prompt --file prompt-improvement.json
 node scripts/bridge-cli.mjs image-plan --id PRODUCT_ID
+node scripts/bridge-cli.mjs image-edit --id PRODUCT_ID --file image-edit.json
 node scripts/bridge-cli.mjs host-images --id PRODUCT_ID
 node scripts/bridge-cli.mjs media-config --file media-config.json
 node scripts/bridge-cli.mjs stock-reconcile --id PRODUCT_ID --file stock-verification.json --confirm VERIFIED
@@ -173,6 +174,10 @@ export async function runBridgeCli(argv, { fetchImpl = globalThis.fetch, output 
     case 'capture': { const result = await request('/api/import-source', { method: 'POST', body: await fromFile() }); output({ imported: result.imported, duplicates: result.duplicates, products: (result.results || []).map(record => summary(record.product)) }); break; }
     case 'materials': output(await request(`/api/products/${id()}/materials`)); break;
     case 'image-plan': output(await request(`/api/products/${id()}/image-work-plan`)); break;
+    case 'image-edit': {
+      const result=await request(`/api/products/${id()}/image-edit`,{method:'POST',body:await fromFile()});
+      output({product_id:result.product_id,sha256:result.sha256,source_sha256:result.source_sha256,local_url:result.local_url,revision:result.revision,review_required:result.review_required,publish_ready:false,note:result.note});break;
+    }
     case 'export-source': {
       if (!options.output) throw new Error('必须指定 --output 保存路径。');
       const format = options.format || 'zip'; if (!['zip', 'json'].includes(format)) throw new Error('--format 只能是 zip 或 json。');

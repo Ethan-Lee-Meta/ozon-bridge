@@ -269,3 +269,11 @@ test('workbench offers automated hosting only when owner configured storage, nev
   assert.match(enabled,/data-wf-action="pipeline-host"/);
   assert.doesNotMatch(disabled,/data-wf-action="pipeline-host"/);
 });
+
+
+test('image edit action is available only for non-published converted SKU drafts',()=>{
+ const base={id:'sku-11',source:{title:'商品',images:[]},draft:{missing_fields:[],images:[]},status:'converted'};
+ assert.match(renderWorkbench({products:[base]},{tasks:[]}),/data-wf-action="edit-image"/);
+ assert.doesNotMatch(renderWorkbench({products:[{...base,draft:null,status:'collected'}]},{tasks:[]}),/data-wf-action="edit-image"/);
+ assert.doesNotMatch(renderWorkbench({products:[{...base,status:'imported'}]},{tasks:[]}),/data-wf-action="edit-image"/);
+});
