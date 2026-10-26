@@ -15,7 +15,7 @@ node scripts/bridge-cli.mjs prepare --id PRODUCT_ID
 node scripts/bridge-cli.mjs ocr --id PRODUCT_ID
 node scripts/bridge-cli.mjs handoff --id PRODUCT_ID
 node scripts/bridge-cli.mjs convert --id PRODUCT_ID
-node scripts/bridge-cli.mjs run --id PRODUCT_ID
+node scripts/bridge-cli.mjs run --id PRODUCT_ID [--force]
 node scripts/bridge-cli.mjs sku-options --id PDD_PARENT_ID
 node scripts/bridge-cli.mjs variants --id PDD_PARENT_ID --file selections.json
 node scripts/bridge-cli.mjs prompt --file prompt-improvement.json
@@ -55,6 +55,7 @@ export function parseArguments(argv) {
     const option = argv[index];
     if (option === '--dry-run') { options.dryRun = true; continue; }
     if (option === '--compact') { options.compact = true; continue; }
+    if (option === '--force') { options.force = true; continue; }
     if (!['--id', '--file', '--output', '--format', '--confirm', '--job', '--url', '--warehouse', '--stock'].includes(option) || !argv[index + 1] || argv[index + 1].startsWith('--')) throw new Error(`未知或缺少值的参数：${option}`);
     const key = option.slice(2);
     if (Object.hasOwn(options, key)) throw new Error(`参数重复：${option}`);
@@ -129,11 +130,11 @@ export async function runBridgeCli(argv, { fetchImpl = globalThis.fetch, output 
       const tasks=[];
       for(const productId of ids){
         try{
-          const result=await request(`/api/products/${encodeURIComponent(productId)}/pipeline`,{method:'POST',body:{ui_check:true}});
-          tasks.push({product_id:productId,task_id:result.task?.id,status:result.task?.status});
+          const result=await request(`/api/products/${encodeURIComponent(productId)}/pipeline`,{method:'POST',body:{ui_check:true,...(options.force?{force:true}:{})}});
+          tasks.push({product_id:productId,task_id:result.task?.id||null,status:result.skipped?'skipped':result.task?.status||'unknown',...(result.skipped?{reason:result.note}:{})});
         }catch(error){tasks.push({product_id:productId,error:String(error.message).slice(0,600)});}
       }
-      output({tasks,...(tasks.length===1?{task_id:tasks[0].task_id,status:tasks[0].status}:{}),note:'任务仅安排准备、OCR、AI 转换和结果导入，不会自动发布或更新库存。查询 workflow --compact。'});
+      output({tasks,...(tasks.length===1?{task_id:tasks[0].task_id,status:tasks[0].status}:{}),note:'已有转换稿默认复用而不重复调用 AI；需要重做时使用 --force。本命令不自动发布或更新库存。查询 workflow --compact。'});
       if(tasks.some(t=>t.error))throw new Error('部分商品未能启动；请先检查已返回的任务，不要盲目重复运行。');
       break;
     }
