@@ -344,7 +344,7 @@ export function installWorkbench({api,refresh,getState,getWorkflow,toast,copy,pu
         if(created.length&&getWorkflow().capabilities?.codex?.available){
           let started=0,failed=0;
           for(const child of created){
-            try{await api(`/api/products/${encodeURIComponent(child.id)}/codex`,{mode:'automatic',ui_check:true});started++;}
+            try{await api(`/api/products/${encodeURIComponent(child.id)}/pipeline`,{ui_check:true});started++;}
             catch{failed++;}
           }
           await refresh();
@@ -375,7 +375,7 @@ export function installWorkbench({api,refresh,getState,getWorkflow,toast,copy,pu
         await refresh();
         if(getWorkflow().capabilities?.codex?.available){
           try{
-            await api(`/api/products/${encodeURIComponent(id)}/codex`,{mode:'automatic',ui_check:true});
+            await api(`/api/products/${encodeURIComponent(id)}/pipeline`,{ui_check:true});
             await refresh();toast('已保存规格并开始 Codex 自动转换；其他信息将自动核对，无法证实的继续标记待补。','success');
           }catch(error){toast('规格已保存，但自动转换未启动：'+error.message+'。可从商品卡片重新启动自动转换。','error');}
         }else{
