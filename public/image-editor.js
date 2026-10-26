@@ -2,6 +2,19 @@
 // A manual selection never constitutes a visual or physical-brand approval.
 const clamp=(n,min,max)=>Math.min(max,Math.max(min,n));
 export const EDIT_MAX_SIDE=2400;
+export function suggestedOcrBoxes(regions,max=30){
+  if(!Array.isArray(regions))return [];
+  return regions.slice(0,80).flatMap(item=>{
+    if(!item||typeof item.text!=='string'||!item.text.trim())return [];
+    const {x,y,width,height}=item;
+    if(![x,y,width,height].every(Number.isFinite)||x<0||y<0||width<=0||height<=0
+       ||x+width>1.000001||y+height>1.000001)return [];
+    const x1=clamp(x-0.006,0,1),y1=clamp(y-0.006,0,1);
+    const x2=clamp(x+width+0.006,0,1),y2=clamp(y+height+0.006,0,1);
+    return [{text:item.text.trim().slice(0,300),x:x1,y:y1,width:x2-x1,height:y2-y1,
+      confidence:Number.isFinite(item.confidence)?item.confidence:null}];
+  }).slice(0,max);
+}
 export function editedCanvasDimensions(width,height){
   if(!Number.isFinite(width)||!Number.isFinite(height)||width<=0||height<=0)throw new Error('图片尺寸无效');
   const ratio=Math.min(1,EDIT_MAX_SIDE/Math.max(width,height),Math.sqrt(12*1024*1024/(width*height)));
@@ -39,12 +52,13 @@ export function drawImageOperations(ctx,img,operations,width,height){
     }
   }
 }
-export async function mountImageEditor(element,{src,sourceSha,sourceHash,revision,onSave}){
+export async function mountImageEditor(element,{src,sourceSha,sourceHash,revision,ocrRegions=[],onSave}){
   if(!element||!/^[a-f0-9]{64}$/.test(sourceSha)||!/^[a-f0-9]{64}$/.test(sourceHash))throw new Error('图片来源摘要无效');
   element.innerHTML='<p class="wb-edit-warning">实际编辑将生成新的 PNG，不会覆盖原图。只能清理广告、平台文字或明确核实的标注；不能把真实有品牌的实物修成“无品牌”或伪造参数。保存后需要重新托管和视觉审核。</p>'+
    '<div class="wb-edit-controls"><label>操作<select data-edit-kind><option value="cover">遮盖选区</option><option value="text">遮盖并替换俄语文字</option></select></label>'+
    '<label>背景颜色<input type="color" data-edit-color value="#ffffff"></label>'+
    '<label class="wb-edit-translation">替换内容<input data-edit-text maxlength="300" placeholder="Введите текст по-русски"></label></div>'+
+   '<section class="wb-ocr-regions" hidden><p>OCR 定位的文字框（仅建议，须核对区域及俄语内容）：</p><div class="wb-ocr-list"></div><button type="button" class="button secondary" data-edit-apply-region disabled>使用选中的文字框</button></section>'+ 
    '<div class="wb-edit-canvas"><canvas aria-label="商品图片编辑区域：按住鼠标拖选需要处理的矩形"></canvas></div>'+
    '<div class="wb-edit-actions"><button type="button" class="button secondary" data-edit-undo>撤销上一块</button>'+
    '<button type="button" class="button secondary" data-edit-reset>恢复原图</button>'+
@@ -59,10 +73,45 @@ export async function mountImageEditor(element,{src,sourceSha,sourceHash,revisio
   canvas.width=dims.width;canvas.height=dims.height;
   canvas.style.width='100%';
   canvas.style.maxWidth=dims.width+'px';
-  const status=element.querySelector('[role="status"]'),operations=[];
-  let dragStart=null,dragEnd=null,busy=false;
+  const status=element.querySelector('[role="status"]'),operations=[],regions=suggestedOcrBoxes(ocrRegions);
+  let dragStart=null,dragEnd=null,busy=false,highlighted=null;
+  const auto=element.querySelector('.wb-ocr-regions'),regionList=auto.querySelector('.wb-ocr-list'),apply=auto.querySelector('[data-edit-apply-region]');
+  if(regions.length){
+    auto.hidden=false;
+    for(const [index,region] of regions.entries()){
+      const button=document.createElement('button');
+      button.type='button';button.className='wb-ocr-option';
+      button.textContent='区域 '+(index+1)+'：'+region.text.slice(0,80);
+      button.addEventListener('click',()=>{
+        highlighted=region;apply.disabled=false;
+        status.textContent='已定位建议框；请看图确认位置，填好俄语后再使用文字框。';
+        redraw();
+      });
+      regionList.append(button);
+    }
+  }
+  function addOperation(box){
+    const kind=element.querySelector('[data-edit-kind]').value,color=element.querySelector('[data-edit-color]').value;
+    const text=element.querySelector('[data-edit-text]').value.trim();
+    if(kind==='text'&&!text)throw new Error('请填写核对过的俄语替换文本，不会自动把中文当俄语。');
+    if(operations.length>=30)throw new Error('一张图片最多30个编辑区域');
+    operations.push({kind,...box,color,...(kind==='text'?{text}:{})});
+    highlighted=null;apply.disabled=true;
+  }
+  apply.addEventListener('click',()=>{
+    if(!highlighted||busy)return;
+    try{addOperation({x:highlighted.x,y:highlighted.y,width:highlighted.width,height:highlighted.height});}
+    catch(error){status.textContent=error.message;return;}
+    redraw();
+  });
   const redraw=()=>{
     drawImageOperations(ctx,img,operations,canvas.width,canvas.height);
+    if(highlighted){
+      ctx.save();ctx.lineWidth=Math.max(2,canvas.width/400);
+      ctx.strokeStyle='#f59e0b';ctx.setLineDash([8,5]);
+      ctx.strokeRect(highlighted.x*canvas.width,highlighted.y*canvas.height,
+        highlighted.width*canvas.width,highlighted.height*canvas.height);ctx.restore();
+    }
     if(dragStart&&dragEnd){
       ctx.save();ctx.lineWidth=Math.max(2,canvas.width/500);ctx.strokeStyle='#007a49';ctx.setLineDash([10,6]);
       ctx.strokeRect(Math.min(dragStart.x,dragEnd.x),Math.min(dragStart.y,dragEnd.y),
@@ -77,7 +126,7 @@ export async function mountImageEditor(element,{src,sourceSha,sourceHash,revisio
       y:clamp((event.clientY-rect.top)*canvas.height/rect.height,0,canvas.height)};
   };
   canvas.addEventListener('pointerdown',event=>{
-    if(busy)return;dragStart=coord(event);dragEnd=dragStart;
+    if(busy)return;highlighted=null;apply.disabled=true;dragStart=coord(event);dragEnd=dragStart;
     canvas.setPointerCapture(event.pointerId);redraw();
   });
   canvas.addEventListener('pointermove',event=>{
@@ -87,18 +136,13 @@ export async function mountImageEditor(element,{src,sourceSha,sourceHash,revisio
     if(!dragStart)return;
     dragEnd=coord(event);
     try{
-      const box=normalizeBox(dragStart,dragEnd,canvas.width,canvas.height);
-      const kind=element.querySelector('[data-edit-kind]').value,color=element.querySelector('[data-edit-color]').value;
-      const text=element.querySelector('[data-edit-text]').value.trim();
-      if(kind==='text'&&!text)throw new Error('请先填写实际核对过的俄语替换文字');
-      if(operations.length>=30)throw new Error('一张图片最多支持30个选区');
-      operations.push({kind,...box,color,...(kind==='text'?{text}:{})});
+      addOperation(normalizeBox(dragStart,dragEnd,canvas.width,canvas.height));
     }catch(error){status.textContent=error.message;}
     dragStart=null;dragEnd=null;redraw();
   });
   canvas.addEventListener('pointercancel',()=>{dragStart=null;dragEnd=null;redraw();});
   element.querySelector('[data-edit-undo]').addEventListener('click',()=>{operations.pop();redraw();});
-  element.querySelector('[data-edit-reset]').addEventListener('click',()=>{operations.length=0;redraw();});
+  element.querySelector('[data-edit-reset]').addEventListener('click',()=>{operations.length=0;highlighted=null;apply.disabled=true;redraw();});
   element.querySelector('[data-edit-save]').addEventListener('click',async()=>{
     if(busy)return;
     if(!operations.length){status.textContent='尚未选择编辑区域，请先在图上拖选。';return;}
