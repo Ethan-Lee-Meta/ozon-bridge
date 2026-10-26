@@ -96,6 +96,7 @@ export async function mountImageEditor(element,{src,sourceSha,sourceHash,revisio
   const suggestions=proposeRussianOverlays(regions,{selectedVariant});
   let previewOperations=[];
   let discardAIIfAvailable=()=>{};
+  let aiSelectionEpoch=0;
   let dragStart=null,dragEnd=null,busy=false,highlighted=null;
   const auto=element.querySelector('.wb-ocr-regions'),regionList=auto.querySelector('.wb-ocr-list'),apply=auto.querySelector('[data-edit-apply-region]');
   const batchSection=element.querySelector('.wb-batch-region-review'),batchList=batchSection.querySelector('.wb-batch-region-list');
@@ -143,13 +144,13 @@ export async function mountImageEditor(element,{src,sourceSha,sourceHash,revisio
       })),{color,existing:operations});
       for(const item of next)if(['repair','repair-text'].includes(item.kind))
         validateRepairPixelBox(item,canvas.width,canvas.height);
-      previewOperations=next;
+      discardAIIfAvailable();previewOperations=next;
       highlighted=null;apply.disabled=true;redraw();
       status.textContent='批量预览 '+previewOperations.length+' 个区域已生成；请核对遮盖及俄语排版，满意后再点保存。';
     }catch(error){status.textContent='批量预览未更新：'+error.message;}
   });
   element.querySelector('[data-batch-clear]').addEventListener('click',()=>{
-    previewOperations=[];redraw();
+    discardAIIfAvailable();previewOperations=[];redraw();
     status.textContent='批量预览已清除，未保存任何图片。';
   });
   if(regions.length){
@@ -173,6 +174,7 @@ export async function mountImageEditor(element,{src,sourceSha,sourceHash,revisio
     if(['repair','repair-text'].includes(kind))validateRepairPixelBox(box,canvas.width,canvas.height);
     if(operations.length>=30)throw new Error('一张图片最多30个编辑区域');
     if(operations.length+previewOperations.length>=30)throw new Error('一张图片最多30个区域');
+    discardAIIfAvailable();
     operations.push({kind,...box,color,...(['text','repair-text'].includes(kind)?{text}:{})});
     highlighted=null;apply.disabled=true;
   }
@@ -219,8 +221,8 @@ export async function mountImageEditor(element,{src,sourceSha,sourceHash,revisio
     dragStart=null;dragEnd=null;redraw();
   });
   canvas.addEventListener('pointercancel',()=>{dragStart=null;dragEnd=null;redraw();});
-  element.querySelector('[data-edit-undo]').addEventListener('click',()=>{if(previewOperations.length)previewOperations.pop();else operations.pop();redraw();});
-  element.querySelector('[data-edit-reset]').addEventListener('click',()=>{operations.length=0;previewOperations=[];highlighted=null;apply.disabled=true;redraw();});
+  element.querySelector('[data-edit-undo]').addEventListener('click',()=>{discardAIIfAvailable();if(previewOperations.length)previewOperations.pop();else operations.pop();redraw();});
+  element.querySelector('[data-edit-reset]').addEventListener('click',()=>{discardAIIfAvailable();operations.length=0;previewOperations=[];highlighted=null;apply.disabled=true;redraw();});
   // Generate an alpha mask from the original pixel geometry; clear alpha only
   // in selected text rectangles. The original verified bytes are sent from the
   // server, never accepted from browser-supplied third-party URLs.
@@ -245,7 +247,7 @@ export async function mountImageEditor(element,{src,sourceSha,sourceHash,revisio
   const aiImage=aiPanel.querySelector('img');
   let aiPreviewId=null;
   const discardAi=()=>{aiPreviewId=null;aiPanel.hidden=true;aiImage.removeAttribute('src');};
-  discardAIIfAvailable=discardAi;
+  discardAIIfAvailable=()=>{aiSelectionEpoch++;discardAi();};
   element.querySelector('[data-ai-dismiss]').addEventListener('click',()=>{
     discardAi();status.textContent='已放弃 AI 修图预览；原始图片和草稿没有改变，已发起的 API 调用仍可能计费。';
   });
@@ -257,7 +259,7 @@ export async function mountImageEditor(element,{src,sourceSha,sourceHash,revisio
     // Consent must be a direct click, not a scheduled/background request.
     if(!confirm('将这张实际商品图片及指定文字区域发送给外部 OpenAI 图像 API，并可能产生费用。生成结果仅供预览，不会自动保存。确定本次付费调用吗？'))return;
     busy=true;const button=element.querySelector('[data-ai-preview]');button.disabled=true;
-    discardAi();status.textContent='正在提交明确授权的 AI 修图请求；结果可能计费，不会自动重试。';
+    discardAi();const requestEpoch=aiSelectionEpoch;status.textContent='正在提交明确授权的 AI 修图请求；结果可能计费，不会自动重试。';
     try{
       const mask_base64=makeMask(selected);
       const result=await onAiPreview({
@@ -265,6 +267,7 @@ export async function mountImageEditor(element,{src,sourceSha,sourceHash,revisio
         operations:selected.map(({kind,x,y,width,height,text})=>({kind,x,y,width,height,...(text?{text}:{})})),
         mask_base64,confirm:'PAID_IMAGE_EDIT'
       });
+      if(requestEpoch!==aiSelectionEpoch){status.textContent='选区在 AI 请求期间已改变；旧结果不会被误保存。付费请求可能已经计费。';return;}
       aiPreviewId=result.preview_id;
       aiImage.src='data:image/png;base64,'+result.image_base64;
       aiPanel.hidden=false;
