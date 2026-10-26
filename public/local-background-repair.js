@@ -37,13 +37,11 @@ export function interpolateRectPixels(image,{x,y,width,height}){
     const ty=(py-y0+1)/(rh+1);
     for(let px=x0;px<x1;px++){
       const tx=(px-x0+1)/(rw+1),at=(py*w+px)*4;
-      for(let c=0;c<3;c++){
+      for(let c=0;c<4;c++){
         const across=pixel(x0-1,py,c)*(1-tx)+pixel(x1,py,c)*tx;
         const down=pixel(px,y0-1,c)*(1-ty)+pixel(px,y1,c)*ty;
         dst[at+c]=Math.round(across*horizontalWeight+down*verticalWeight);
       }
-      // The repaired area is derived from opaque adjacent image pixels.
-      dst[at+3]=255;
     }
   }
   return {data:dst,width:w,height:h};
