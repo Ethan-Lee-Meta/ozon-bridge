@@ -127,9 +127,14 @@ function parseArgs(argv){
     throw Error('--max-age-hours 范围是 (0,168]。');
   if(!args.source0009||!args.sourceFlask||!args.flaskUrl||!args.output)
     throw Error('参数：--source-0009 <刚采集的JSON> --source-flask <刚采集的JSON> --flask-url <真实酒壶URL> --output <报告JSON> [--no-prepare]');
-  if(!goodsId(args.flaskUrl)||!/yangkeduo\.com|pinduoduo\.com/i.test(new URL(args.flaskUrl).hostname))
+  const flaskUrl=new URL(args.flaskUrl);
+  const host=flaskUrl.hostname.toLowerCase();
+  if(!goodsId(args.flaskUrl)||!['yangkeduo.com','pinduoduo.com','pdd.com'].some(domain=>host===domain||host.endsWith('.'+domain)))
     throw Error('酒壶需要包含真实 goods_id 的拼多多原始链接，不能仅用酒壶名称或示例 goods_id。');
   if(goodsId(args.flaskUrl)===GOODS_0009)throw Error('酒壶和商品 #0009 不允许使用相同商品身份。');
+  // Never write PDD share-ticket, user-id or temporary authentication
+  // query params to acceptance reports; only the stable public goods id.
+  args.flaskUrl='https://mobile.yangkeduo.com/goods1.html?goods_id='+goodsId(args.flaskUrl);
   return args;
 }
 async function fetchApi(base,token,endpoint,body){
@@ -199,6 +204,11 @@ export async function executeScratchAcceptance(assessments,{prepare=true}={}){
       }
     }else output.steps.push({stage:'real_images_and_ocr',status:'not_run',
       details:'明确使用 --no-prepare：本次未下载真实图片，也未运行 OCR。'});
+    const candidateIds=created.filter(x=>x.label==='0009'||x.label==='flask_sku'||(x.label==='flask'&&!created.some(y=>y.label==='flask_sku'))).map(x=>x.id);
+    const dry=await fetchApi(base,token,'/api/ozon/validate',{ids:candidateIds});
+    if(dry.validationToken)throw Error('隔离且无任何草稿的商品意外通过了 Ozon 预检，禁止继续。');
+    output.steps.push({stage:'ozon_dry_preflight_gate',status:'passed',
+      details:'实际调用软件只读预检：未产生 validationToken；缺真实草稿、类目/字典及逐图审核时禁止获得上架权限。'});
     output.steps.push({stage:'codex_and_russian_image_conversion',status:'not_run',
       details:'需要先取得上述真实图片资料和本机 Codex 能力；此安全验收命令不会暗中消耗模型额度。'});
     output.steps.push({stage:'ozon_live_categories_and_preflight',status:'not_run',
@@ -220,7 +230,11 @@ export async function runAcceptance(argv,{clock=Date.now()}={}){
     assessCapture(file0009,{label:'0009',expectedUrl:REFERENCE_0009,clock,maxAgeHours:args.maxAgeHours}),
     assessCapture(fileFlask,{label:'flask',expectedUrl:args.flaskUrl,clock,maxAgeHours:args.maxAgeHours})
   ];
-  const scratch=await executeScratchAcceptance(assessments,{prepare:args.prepare});
+  let scratch;
+  try{scratch=await executeScratchAcceptance(assessments,{prepare:args.prepare});}
+  catch(error){scratch={workspace:'new_isolated_temporary_directory',posted_to_ozon:false,
+    paid_ai_called:false,used_existing_store:false,steps:[{stage:'isolated_http_execution',status:'blocked',
+      details:simplified(error.message,500)}]};}
   const report={kind:'ozon-real-two-product-acceptance',schema_version:'1.0',created_at:now(),
     conditions:{reference_0009:REFERENCE_0009,flask_source:args.flaskUrl,
       capture_max_age_hours:args.maxAgeHours,real_merchant_publish:false,paid_ai:false},
