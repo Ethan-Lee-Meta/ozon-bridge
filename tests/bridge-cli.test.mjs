@@ -109,3 +109,16 @@ test('compact workflow hides prompts and secrets while returning task statuses',
   assert.ok(!JSON.stringify(out[0]).includes('prompt-private-large'));
   assert.ok(!JSON.stringify(out[0]).includes('not-for-agent-context'));
 });
+
+
+test('CLI run reports already-converted products as skipped; --force sends explicit rerun approval',async()=>{
+  const mock=mocked(route=>route==='/api/state'?state:{skipped:true,note:'已有转换稿',source_hash:'a'.repeat(64)}),out=[];
+  await runBridgeCli(['run','--id','product-01'],{...mock,output:x=>out.push(x)});
+  assert.equal(out[0].tasks[0].status,'skipped');
+  assert.equal(out[0].tasks[0].task_id,null);
+  assert.equal(JSON.parse(mock.calls.at(-1).body).force,undefined);
+  const forced=mocked(route=>route==='/api/state'?state:{task:{id:'new-run',status:'running'}}),results=[];
+  await runBridgeCli(['run','--id','product-01','--force'],{...forced,output:x=>results.push(x)});
+  assert.equal(JSON.parse(forced.calls.at(-1).body).force,true);
+  assert.equal(results[0].tasks[0].task_id,'new-run');
+});
