@@ -79,3 +79,19 @@ main{margin-left:220px}.topbar{background:#f4f3ed;border-bottom:1px solid #e3e5d
 @media(max-width:600px){.wb-sku-combo{grid-template-columns:1fr}}
 
 .wb-variant-family{display:inline-block;margin:4px 0 4px 5px;font-size:11px;font-weight:600;color:#7d6945;background:#faf5e9;border:1px solid #e9e0cb;border-radius:4px;padding:2px 6px}
+
+
+/* Browser-local image editor: selected source remains unchanged; output is a new PNG. */
+.wb-edit-warning{padding:12px;border:1px solid #e8d8a4;background:#fff9e8;border-radius:8px;color:#725b2d!important}
+.wb-edit-image-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:12px;max-height:55vh;overflow:auto}
+.wb-edit-thumbnail{display:grid;gap:6px;padding:8px;border:1px solid #dfe6d7;background:#fff;border-radius:8px;cursor:pointer;color:#546d56;text-align:left;font-size:11px}
+.wb-edit-thumbnail:hover,.wb-edit-thumbnail:focus-visible{border-color:#347e50;outline-color:#347e50}
+.wb-edit-thumbnail img{width:100%;height:150px;object-fit:contain;background:#f5f7f3;border-radius:5px}
+.wb-edit-controls{display:flex;gap:14px;flex-wrap:wrap;margin:15px 0;align-items:end}
+.wb-edit-controls label{font-size:12px;display:grid;gap:5px;min-width:110px}
+.wb-edit-controls [data-edit-color]{width:68px;min-height:40px;cursor:pointer}
+.wb-edit-translation{flex:1;min-width:200px}
+.wb-edit-canvas{overflow:auto;max-height:65vh;border:1px solid #dce6d9;border-radius:8px;background:#eff2ed;text-align:center}
+.wb-edit-canvas canvas{display:block;margin:auto;max-width:100%;height:auto;touch-action:none;cursor:crosshair}
+.wb-edit-actions{display:flex;flex-wrap:wrap;gap:9px;margin-top:12px}
+.wb-edit-status{font-size:12px;color:#516c59;line-height:1.7}
