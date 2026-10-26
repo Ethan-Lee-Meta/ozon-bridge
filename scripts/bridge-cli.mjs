@@ -2,6 +2,7 @@
 import path from 'node:path';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
+import { auditLiveTargets } from '../lib/live-acceptance.mjs';
 
 export const BRIDGE_ORIGIN = 'http://127.0.0.1:47831';
 const MAX_RESPONSE = 128 * 1024 * 1024;
@@ -19,6 +20,7 @@ node scripts/bridge-cli.mjs run --id PRODUCT_ID [--force] [--auto-host]
 node scripts/bridge-cli.mjs sku-options --id PDD_PARENT_ID
 node scripts/bridge-cli.mjs variants --id PDD_PARENT_ID --file selections.json
 node scripts/bridge-cli.mjs prompt --file prompt-improvement.json
+node scripts/bridge-cli.mjs acceptance --output two-products-acceptance.json
 node scripts/bridge-cli.mjs image-plan --id PRODUCT_ID
 node scripts/bridge-cli.mjs image-edit --id PRODUCT_ID --file image-edit.json
 node scripts/bridge-cli.mjs host-images --id PRODUCT_ID
@@ -171,6 +173,29 @@ export async function runBridgeCli(argv, { fetchImpl = globalThis.fetch, output 
     case 'warehouses': output(await request('/api/ozon/warehouses',{method:'POST',body:{}})); break;
     case 'stock': if(options.confirm!=='STOCK')throw new Error('实际修改库存需要 --confirm STOCK。'); else output(await request(`/api/products/${id()}/stock`,{method:'POST',body:{warehouse_id:Number(options.warehouse),stock:Number(options.stock)}})); break;
     case 'list': { const state = await request('/api/state'); output({ products: state.products.map(summary) }); break; }
+    case 'acceptance': {
+      const state=await request('/api/state'),materials={};
+      const roots=state.products.filter(product=>!product.variantParentId&&
+        (Number(product.productNo)===9||/(?:酒壶|随身壶|便携酒瓶|hip\s*flask|фляг)/iu.test(product.source?.title||'')));
+      const checked=new Set();
+      for(const root of roots){
+        const children=state.products.filter(product=>product.variantParentId===root.id);
+        for(const product of children.length?children:[root]){
+          if(checked.has(product.id))continue;checked.add(product.id);
+          try{materials[product.id]=await request('/api/products/'+encodeURIComponent(product.id)+'/materials');}
+          catch(error){materials[product.id]={images:[],audit_error:String(error.message).slice(0,260)};}
+        }
+      }
+      const report=auditLiveTargets(state,materials);
+      if(options.output){
+        const target=await save(Buffer.from(JSON.stringify(report,null,2)+'\n','utf8'));
+        output({saved:target,overall:report.overall,
+          targets:report.targets.map(p=>({target:p.target,found:p.found,product_no:p.product_no,
+            selected_child_skus:p.selected_child_skus??0,blocked:p.checks.filter(x=>x.status==='blocked'||x.status==='failed').length})),
+          note:'仅本机真实记录的只读验收，不调用拼多多私有接口或 Ozon 发布；文件不含密钥。'});
+      }else output(report);
+      break;
+    }
     case 'capture': { const result = await request('/api/import-source', { method: 'POST', body: await fromFile() }); output({ imported: result.imported, duplicates: result.duplicates, products: (result.results || []).map(record => summary(record.product)) }); break; }
     case 'materials': output(await request(`/api/products/${id()}/materials`)); break;
     case 'image-plan': output(await request(`/api/products/${id()}/image-work-plan`)); break;
