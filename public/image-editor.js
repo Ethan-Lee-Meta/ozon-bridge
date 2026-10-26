@@ -90,6 +90,7 @@ export async function mountImageEditor(element,{src,sourceSha,sourceHash,revisio
     previewOperations=[];redraw();
     status.textContent='候选文字或选择已改变；旧批量预览已取消，请重新点击“生成批量预览”。';
   };
+  element.querySelector('[data-edit-color]').addEventListener('input',invalidateBatchPreview);
   if(suggestions.length){
     batchSection.hidden=false;
     for(const proposal of suggestions){
