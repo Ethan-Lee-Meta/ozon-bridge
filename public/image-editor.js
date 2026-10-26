@@ -96,7 +96,7 @@ export async function mountImageEditor(element,{src,sourceSha,sourceHash,revisio
     for(const proposal of suggestions){
       const row=document.createElement('div');row.className='wb-batch-region';
       const checkbox=document.createElement('input');checkbox.type='checkbox';
-      checkbox.checked=proposal.status==='source_matched'&&Number(regions[proposal.index]?.confidence??1)>=0.75;
+      checkbox.checked=proposal.status==='source_matched'&&typeof regions[proposal.index]?.confidence==='number'&&regions[proposal.index].confidence>=0.75;
       const label=document.createElement('label');label.className='wb-batch-region-source';
       label.append(checkbox,document.createTextNode('OCR：'+proposal.sourceText));
       const hint=document.createElement('p');hint.className='wb-batch-reason';hint.textContent=proposal.reason;
