@@ -429,7 +429,7 @@ export function installWorkbench({api,refresh,getState,getWorkflow,toast,copy,pu
           &&['source','supplemental','converted_reference'].includes(image.origin));
         const unique=[...new Map(images.map(image=>[image.sha256,image])).values()];
         if(!unique.length)throw new Error('没有已下载的真实图片，请先整理商品资料。');
-        editableImages={product_id:id,source_hash:materials.source_hash,images:unique};
+        editableImages={product_id:id,source_hash:materials.source_hash,images:unique,ocrRecords:materials.image_text?.records||[]};
         dialog('选择需要编辑的真实图片',`<p>按当前 SKU 的已验证图片选择，不能混用其他 SKU。编辑不会覆盖原图，也不能替代最终视觉审核。</p>
           <div class="wb-edit-image-list">${unique.map((image,index)=>`<button type="button" class="wb-edit-thumbnail" data-wf-action="image-edit-select" data-id="${esc(id)}" data-image-sha="${esc(image.sha256)}">
             <img src="/api/products/${encodeURIComponent(id)}/materials-image/${image.sha256}" alt="图片 ${index+1}" loading="lazy">
@@ -448,6 +448,7 @@ export function installWorkbench({api,refresh,getState,getWorkflow,toast,copy,pu
         await mountImageEditor(document.querySelector('#wb-image-editor'),{
           src:`/api/products/${encodeURIComponent(id)}/materials-image/${sourceSha}`,
           sourceSha,sourceHash:product.sourceHash,revision:product.revision,
+          ocrRegions:editableImages.ocrRecords.find(record=>record.image_sha256===sourceSha)?.text_regions||[],
           onSave:async payload=>{
             const result=await api(`/api/products/${encodeURIComponent(id)}/image-edit`,payload);
             document.querySelector('#wb-dialog')?.close();
