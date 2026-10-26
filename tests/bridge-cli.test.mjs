@@ -138,3 +138,19 @@ test('CLI next summarizes verified local blockers without declaring publication 
   assert.match(out[0].note,/不能替代实时 Ozon/);
   assert.deepEqual(mock.calls.map(c=>c.route),['/api/state']);
 });
+
+
+test('image-plan reads compact work list without secrets; --auto-host opts in explicitly',async()=>{
+  const plan={id:'product-01',source_hash:'a'.repeat(64),publish_ready:false,items:[{sha256:'b'.repeat(64),actions:['check_brand_and_visual_content']}],missing:[]};
+  const src=mocked(()=>plan),out=[];
+  await runBridgeCli(['image-plan','--id','product-01'],{...src,output:x=>out.push(x)});
+  assert.deepEqual(src.calls.map(x=>x.route),['/api/products/product-01/image-work-plan']);
+  assert.equal(out[0].publish_ready,false);
+  assert.equal(JSON.stringify(out).includes('csrf-private-example'),false);
+  const mock=mocked(route=>route==='/api/state'?state:{task:{id:'convert-and-host',status:'running'}}),result=[];
+  await runBridgeCli(['run','--id','product-01','--auto-host'],{...mock,output:x=>result.push(x)});
+  assert.equal(JSON.parse(mock.calls.at(-1).body).auto_host,true);
+  assert.equal(JSON.parse(mock.calls.at(-1).body).force,undefined);
+  assert.equal(result[0].task_id,'convert-and-host');
+  assert.throws(()=>parseArguments(['run','--unsupported']),/未知/);
+});
