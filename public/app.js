@@ -193,9 +193,13 @@ async function prepareSourcePackage(id, button) {
     });
     const saved=await downloadLocalFile('/api/products/'+encodeURIComponent(id)+'/source-package',{filename,nativeSave});
     await refresh();
-    const partial=task.status==='needs_attention'||task.output?.complete===false;
+    const evidence=task.output?.evidence;
+    const sourcePending=Boolean(evidence&&(evidence.sku?.state!=='recorded'
+      ||evidence.ocr?.state!=='records_present'||evidence.sku?.capacity_mapping_issue));
+    const partial=task.status==='needs_attention'||task.output?.complete===false||sourcePending;
     toast((saved.method==='file-system-access'?'资料 ZIP 已保存。':'资料 ZIP 已交给浏览器下载。')+
-      (partial?(task.output?.note||'部分原图或 OCR 尚未完成，请检查 manifest.json 和操作记录。'):'原图和 OCR 已整理完成。'),partial?'error':'success');
+      (partial?(task.output?.note||'部分来源规格或 OCR 证据尚未齐全，请检查 manifest.json 和操作记录。'):
+        '原图和 OCR 已整理完成，仍需逐项审核 SKU、图片和 Ozon 属性。'),partial?'error':'success');
   },'整理资料中…');
 }
 
@@ -211,11 +215,19 @@ async function downloadSourcePackage(id, button) {
     const saved=await downloadLocalFile(result.download_url || '/api/products/'+encodeURIComponent(id)+'/source-package',
       {filename,nativeSave});
     const missing=result.manifest?.missing||[];
+    const evidence=result.manifest?.evidence;
+    const pending=[];
+    if(evidence?.sku?.state&&evidence.sku.state!=='recorded')pending.push('真实 SKU 证据未齐');
+    if(evidence?.ocr?.state&&evidence.ocr.state!=='records_present')pending.push('OCR 未齐');
+    if(evidence?.sku?.capacity_mapping_issue)pending.push('容量映射缺少证据');
     if(missing.length){
       toast((saved.method==='file-system-access'?'ZIP 已保存':'ZIP 已交给浏览器下载')+'，但还有 '+missing.length+' 个来源文件未备份。首项：'+
         (missing[0]?.reason||'详情见 ZIP/manifest.json')+'；请勿当作完整资料。','error');
+    }else if(pending.length){
+      toast((saved.method==='file-system-access'?'ZIP 已保存':'ZIP 已交给浏览器下载')+
+        '，图片备份完整，但'+pending.join('、')+'。请查看 ZIP/manifest.json 的 evidence，不能直接发布。','error');
     }else toast((saved.method==='file-system-access'?'已直接保存到你选择的位置':'已交给浏览器下载')+
-      '（'+saved.bytes+' 字节），请核对 ZIP 内容。','success');
+      '（'+saved.bytes+' 字节），图片/来源证据仍需人工审核，不能视为已上架。','success');
   },'准备资料包…');
 }
 
