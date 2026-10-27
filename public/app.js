@@ -195,7 +195,8 @@ async function prepareSourcePackage(id, button) {
     await refresh();
     const evidence=task.output?.evidence;
     const sourcePending=Boolean(evidence&&(evidence.sku?.state!=='recorded'
-      ||evidence.ocr?.state!=='records_present'||evidence.sku?.capacity_mapping_issue));
+      ||evidence.ocr?.state!=='records_present'||evidence.sku?.capacity_mapping_issue
+      ||evidence.source_brand?.status==='source_mentions_brand'));
     const partial=task.status==='needs_attention'||task.output?.complete===false||sourcePending;
     toast((saved.method==='file-system-access'?'资料 ZIP 已保存。':'资料 ZIP 已交给浏览器下载。')+
       (partial?(task.output?.note||'部分来源规格或 OCR 证据尚未齐全，请检查 manifest.json 和操作记录。'):
@@ -220,6 +221,7 @@ async function downloadSourcePackage(id, button) {
     if(evidence?.sku?.state&&evidence.sku.state!=='recorded')pending.push('真实 SKU 证据未齐');
     if(evidence?.ocr?.state&&evidence.ocr.state!=='records_present')pending.push('OCR 未齐');
     if(evidence?.sku?.capacity_mapping_issue)pending.push('容量映射缺少证据');
+    if(evidence?.source_brand?.status==='source_mentions_brand')pending.push('来源标注品牌，需核实实物');
     if(missing.length){
       toast((saved.method==='file-system-access'?'ZIP 已保存':'ZIP 已交给浏览器下载')+'，但还有 '+missing.length+' 个来源文件未备份。首项：'+
         (missing[0]?.reason||'详情见 ZIP/manifest.json')+'；请勿当作完整资料。','error');
