@@ -761,4 +761,19 @@ document.addEventListener('error',event=>{if(event.target instanceof HTMLImageEl
 installWorkbench({prepareDownload:prepareSourcePackage,api,refresh,getState:()=>state,getWorkflow:()=>workflowState,toast,copy,publish:async(id,button)=>{const product=state.products.find(p=>p.id===id);const siblings=product?.variantParentId?state.products.filter(p=>p.variantParentId===product.variantParentId&&!p.archivedFromWorkbench):[];selected=new Set(siblings.length?siblings.map(p=>p.id):[id]);await validateForOzon(button);}});
 window.addEventListener('hashchange',()=>{const next=location.hash.slice(1);if(['workspace','codex','rules','settings','help'].includes(next)&&next!==view){view=next;render();}});
 if(['workspace','codex','rules','settings','help'].includes(location.hash.slice(1)))view=location.hash.slice(1);
+// A PDD extension popup sends directly to the running local service. The
+// existing workspace tab is otherwise stale until manually refreshed. Refresh
+// on returning to the tab/window, but never discard an open form or dialog.
+let lastExtensionSync=0;
+function syncAfterReturning(){
+  if(document.visibilityState==='hidden'||document.querySelector('dialog[open]'))return;
+  if(Date.now()-lastExtensionSync<1400)return;
+  lastExtensionSync=Date.now();
+  void refresh().catch(error=>console.warn('返回工作台后刷新失败：',error?.message||error));
+}
+window.addEventListener('focus',syncAfterReturning);
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='visible')syncAfterReturning();
+});
+
 refresh().catch(error=>{console.error(error);$('#connection').textContent='本机服务未连接';$('#connection').classList.add('failed');$('#app').setAttribute('aria-busy','false');$('#app').innerHTML=`<div class="fatal-error"><h2>暂时无法连接本机工作台</h2><p>${esc(error.message)}</p><p>请保持启动窗口运行，并通过启动器显示的本机地址打开页面。</p><button class="button primary" data-action="refresh">重新连接</button></div>`;});
