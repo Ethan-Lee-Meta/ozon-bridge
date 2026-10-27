@@ -196,7 +196,8 @@ test('direct browser file writer saves JSON and aborts an interrupted write with
 });
 test('unsupported browsers preserve explicit legacy Blob fallback without external download manager invocation',async()=>{
   const browser=nativeSaveFixture();
-  assert.equal(beginNativeSave('fallback.zip',{picker:undefined}),null);
+  assert.equal(beginNativeSave('fallback.zip',{picker:undefined,allowLegacy:true}),null);
+  await assert.rejects(resolveNativeSave(beginNativeSave('fallback.zip',{picker:undefined})),/已阻止.*IDM/);
   const nativeSave=null;
   const result=await saveBrowserFile(new Blob(['hello']),'fallback.txt',{nativeSave,...browser});
   assert.equal(result.filename,'fallback.txt');
