@@ -36,7 +36,7 @@ export function inspectPddPageSkuState() {
     if(parts?.some(p=>(p?.spec_key||p?.parent_name||p?.specKey||p?.name)
       &&(p?.spec_value||p?.spec_name||p?.specValue||p?.value)))return true;
     return typeof (sku.props_names||sku.properties_name||sku.propertiesName)==='string'
-      &&/(?:^|;)(?:(?:\\d+:){2})?[^:：;]{1,40}[:：][^;]{1,100}/.test(sku.props_names||sku.properties_name||sku.propertiesName);
+      &&/(?:^|;)(?:(?:\d+:){2})?[^:：;]{1,40}[:：][^;]{1,100}/.test(sku.props_names||sku.properties_name||sku.propertiesName);
   };
   const score=value=>{
     if(skuArrays(value).some(rows=>rows.slice(0,1000).some(parseableRow)))return 2;
