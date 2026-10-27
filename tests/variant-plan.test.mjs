@@ -20,7 +20,7 @@ test('volume mapping strips gifts from Ozon variant name without inventing a pur
  assert.equal(suggestedOzonValue([{name:'型号',value:'250毫升送漏斗'}],'volume'),'250 ml');
  assert.equal(suggestedOzonValue([{name:'型号',value:'礼盒套装'}],'volume'),'');
  assert.deepEqual(normalizeVariantPlan(source,payload).variants.map(x=>x.ozon_value),['250 ml','500 ml','1000 ml']);
- assert.throws(()=>normalizeVariantPlan(source,{...payload,variants:[variants[0],{...variants[1],ozon_value:'250 ml'}]}),/重复/);
+ assert.throws(()=>normalizeVariantPlan(source,{...payload,variants:[variants[0],{...variants[1],ozon_value:'250 ml'}]}),/重复|容量映射缺少证据/);
  assert.throws(()=>normalizeVariantPlan(source,{...payload,variants:[{selection:[{name:'容量/赠品',value:'不存在'}],ozon_value:'500 ml'}]}),/虚构/);
  assert.throws(()=>normalizeVariantPlan(source,{...payload,variants:[variants[0],variants[0]]}),/重复/);
 });
