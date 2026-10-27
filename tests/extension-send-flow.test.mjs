@@ -32,6 +32,35 @@ test('real local HTTP capture acknowledges persisted flask and reuses same goods
   assert.equal(again.duplicate,true);
   assert.equal((await(await fetch(url+'/api/state')).json()).products.length,1);
 });
+test('real paired extension lease persists goods and returns numbered product receipt',async t=>{
+  const directory=await mkdtemp(path.join(os.tmpdir(),'bridge-sender-lease-'));
+  t.after(()=>rm(directory,{recursive:true,force:true}));
+  const app=await createApp({directory,port:0});await app.listen();t.after(()=>app.close());
+  const url='http://127.0.0.1:'+app.port;
+  const state=await(await fetch(url+'/api/state')).json();
+  const csrf={'X-App-Token':state.csrfToken};
+  const token=state.settings.pairToken;
+  const response=await fetch(url+'/api/capture-jobs',{method:'POST',headers:{'Content-Type':'application/json',...csrf},body:JSON.stringify({url:source.url})});
+  assert.equal(response.status,200);
+  const created=(await response.json()).job;
+  const claimedResponse=await fetch(url+'/api/extension/claim',{method:'POST',
+    headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:'{}'});
+  assert.equal(claimedResponse.status,200);
+  const lease=(await claimedResponse.json()).job;
+  assert.equal(lease.id,created.id);
+  const receipt=await sendToWorkbench({source:{...source,images:[]},token,base:url,task:lease,pageUrl:source.url});
+  assert.equal(receipt.usedTask,true);
+  assert.equal(receipt.productNo,1);
+  assert.ok(receipt.productId);
+  await app.workflow.waitForIdle();
+  const updated=await(await fetch(url+'/api/state')).json();
+  assert.equal(updated.products.length,1);
+  assert.equal(updated.products[0].id,receipt.productId);
+  assert.equal(updated.products[0].source.url,source.url);
+  const wf=await(await fetch(url+'/api/workflow')).json();
+  assert.equal(wf.captures[0].status,'completed');
+});
+
 test('leased task confirms saved product_id, not absent product details',async()=>{
   const calls=[];
   const mock=async(url,init)=>{
