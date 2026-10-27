@@ -63,7 +63,7 @@ test('in-page SKU button reads verified live page options and syncs to same work
   globalThis.fetch=async (url,options)=>{
     const route=new URL(url).pathname;requests.push({route,body:JSON.parse(options.body),auth:options.headers.Authorization});
     assert.equal(route,'/api/capture');
-    return {ok:true,json:async()=>({product:{productNo:9}})};
+    return {ok:true,json:async()=>({product:{id:'saved-sku-product',productNo:9,source:{url:`https://mobile.yangkeduo.com/goods1.html?goods_id=${id}`}}})};
   };
   await import('../extension/background.mjs?test=sku-in-page');
   const response=await new Promise(resolve=>assert.equal(onMessage({type:'capture-pdd-sku-from-page'},{tab:{id:88}},resolve),true));

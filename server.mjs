@@ -103,7 +103,7 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
   const requireKey = () => { if (!apiKey || !store.state.settings.clientId) throw new InputError('请先在 Ozon 设置中填写 Client-Id 和 Api-Key。密钥只保留到软件关闭。'); };
   const fingerprint = products => sha({ clientId: store.state.settings.clientId, key: sha(apiKey), allowEstimates: store.state.settings.allowEstimates, products: products.map(p => ({ id: p.id, revision: p.revision, hash: p.sourceHash, draft: p.draft, contentReview: p.contentReview ?? null })) });
 
-  function addSource(state, source, sample = false) {
+  function addSource(state, source, sample = false, restoreArchived = false) {
     const existing = state.products.find(p => p.source.url === source.url && p.sample === sample && !p.variantParentId);
     // A later ordinary recapture must not erase the user's confirmed choices
     // while the option inventory is unchanged. Changed options require re-selection.
@@ -114,12 +114,15 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
     const hash = effectiveSourceHash(source, existing?.supplemental, existing?.listingContext);
     if(existing?.variantSourceOnly && existing.sourceHash!==hash && state.products.some(p=>p.variantParentId===existing.id))throw new InputError('原货源已经拆分为多个 SKU，不能直接覆盖采集资料。请另建货源或先处理子商品。',409);
     if (existing) {
-      if (existing.sourceHash === hash) return { product: existing, duplicate: true };
+      const restored=Boolean(restoreArchived && existing.archivedFromWorkbench);
+      const restore=()=>{if(restored){existing.archivedFromWorkbench=false;existing.updatedAt=now();}};
+      if (existing.sourceHash === hash) { restore(); return { product: existing, duplicate: true, restored }; }
       if (existing.status === 'imported') throw new InputError('该商品已导入 Ozon；来源变更不能重置已导入状态或触发重新发布。', 409);
       if (locked(existing)) throw new InputError('该商品已有待核对的 Ozon 任务，请先核对任务状态后再更新来源资料。', 409);
       existing.source = source; existing.sourceHash = hash; existing.draft = null; existing.contentReview = null; existing.convertedImages = []; existing.imageText = null; existing.imageTextHash = null; existing.status = 'collected'; existing.errors = [];
       existing.revision++; existing.updatedAt = now();
-      return { product: existing, updated: true };
+      restore();
+      return { product: existing, updated: true, restored };
     }
     const productNo = state.settings.nextProductNo++;
     const product = { id: randomUUID(), productNo, source, sourceHash: hash, draft: null, status: 'collected', sample, errors: [], taskId: null, revision: 1, createdAt: now(), updatedAt: now() };
@@ -355,7 +358,7 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
 
       if (route === '/api/capture' && req.method === 'POST') {
         const source = normalizeSource(await readJson(req));
-        json(res, await store.transact(state => addSource(state, source))); return;
+        json(res, await store.transact(state => addSource(state, source, false, true))); return;
       }
       if (route === '/api/import-source' && req.method === 'POST') {
         const data = await readJson(req); validateSchema(data, sourceSchema); const sources = envelope(data, 'pdd-source').map(normalizeSource);

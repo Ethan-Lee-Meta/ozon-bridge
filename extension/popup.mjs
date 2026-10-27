@@ -1,6 +1,6 @@
 import { collectWithSkuFallback } from './collect-flow.mjs';
 import { installInPageSkuButton } from './page-button.mjs';
-import { sendToWorkbench,LOCAL_WORKBENCH } from './send-flow.mjs';
+import { LOCAL_WORKBENCH } from './send-flow.mjs';
 
 const $ = id => document.getElementById(id);
 let source = null;
@@ -8,6 +8,28 @@ let busy = false;
 const setStatus = (message, type = '') => { $('status').textContent = message; $('status').className = `status ${type}`; };
 const setBusy = value => { busy = value; for (const id of ['capture', 'send', 'download']) $(id).disabled = value; };
 const clean = (value, limit) => String(value ?? '').replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '').replace(/<[^>]*>/g, ' ').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim().slice(0, limit);
+
+function showSendStatus(value) {
+  let id;
+  try{id=new URL(source?.url).searchParams.get('goods_id');}catch{return;}
+  if(!id||value?.goodsId!==id)return;
+  if(value.status==='sending'){
+    const recent=Date.now()-Date.parse(value.savedAt)<20000;
+    setBusy(recent);
+    setStatus(recent?'插件后台正在发送并核对保存结果。关闭弹窗后仍会继续。':'上次发送未收到保存回执，请重新发送核对。',recent?'':'error');
+  } else if(value.status==='saved'&&value.productId){
+    setBusy(false);
+    const number=value.productNo?'商品 #'+String(value.productNo).padStart(4,'0'):'商品 ID '+value.productId.slice(0,8);
+    setStatus('本机工作台已确认保存：'+number+(value.restored?'，已恢复到商品工作区':'')+
+      (value.archived?'（商品已移出工作区，可恢复）':'')+'。点击下方按钮打开工作台核对。','success');
+    $('open-workbench').hidden=false;
+  } else if(value.status==='failed'){
+    setBusy(false);setStatus('发送未成功：'+String(value.message||'请重新发送。').slice(0,260),'error');
+  }
+}
+chrome.storage.onChanged.addListener((changes,area)=>{
+  if(area==='local'&&changes.lastSendStatus)showSendStatus(changes.lastSendStatus.newValue);
+});
 
 function updateImageCount() {
   const selected = $('images').querySelectorAll('input:checked').length;
@@ -116,31 +138,21 @@ $('send').addEventListener('click', async () => {
   $('open-workbench').hidden = true;
   try {
     const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    const taskKey = `capture-${activeTab?.id}`;
-    const task = (await chrome.storage.local.get(taskKey))[taskKey];
-    const receipt = await sendToWorkbench({source:record,token,task,pageUrl:activeTab?.url||record.url});
-    await chrome.storage.local.set({
-      pairToken:token,draft:record,
-      lastSendReceipt:{goodsId:receipt.goodsId,productId:receipt.productId,
-        productNo:receipt.productNo,savedAt:new Date().toISOString()},
-      lastSendStatus:{status:'saved',goodsId:receipt.goodsId,savedAt:new Date().toISOString(),
-        productNo:receipt.productNo,productId:receipt.productId,archived:receipt.archived}
-    });
-    if (task && (receipt.usedTask||receipt.recovered)) await chrome.storage.local.remove(taskKey);
+    if(!Number.isSafeInteger(activeTab?.id))throw new Error('没有找到当前标签页，请重新打开插件。');
+    const result=await chrome.runtime.sendMessage({type:'send-to-workbench',source:record,token,tabId:activeTab.id});
+    if(!result?.ok||!result.receipt)throw new Error(result?.error||'插件后台没有返回发送结果，请重新加载扩展后重试。');
+    const receipt=result.receipt;
     $('pair-state').textContent = '已保存配对码';
     const number=receipt.productNo?`商品 #${String(receipt.productNo).padStart(4,'0')}`:'商品 ID '+receipt.productId.slice(0,8);
     setStatus('本机工作台已确认保存：'+number+'（goods_id='+receipt.goodsId+'）'+
       (receipt.duplicate?'；已有相同来源，未创建重复商品。':'。')+
+      (receipt.restored?' 已从“已移出工作区”恢复到商品列表。':'')+
       (receipt.archived?' 该商品已移出工作区，请在下方“已移出工作区”中恢复。':'')+
       (receipt.note?' '+receipt.note:'')+
       ' 点击下方“打开工作台核对”，系统会刷新商品列表。','success');
     $('open-workbench').hidden = false;
   } catch (error) {
     const message=String(error?.message||'发送未确认成功，请检查工作台并重试。').slice(0,360);
-    try {
-      const id=new URL(record.url).searchParams.get('goods_id')||null;
-      await chrome.storage.local.set({lastSendStatus:{status:'failed',goodsId:id,savedAt:new Date().toISOString(),message}});
-    } catch {}
     setStatus(message, 'error');
   } finally { setBusy(false); }
 });
@@ -155,25 +167,20 @@ $('save-token').addEventListener('click', async () => {
 });
 
 try {
-  const claimStatus = await chrome.runtime.sendMessage({ type: 'check-capture-jobs' }).catch(error => ({ ok: false, error: error?.message || '插件后台未能启动' }));
   const { pairToken, draft, lastCaptureError, lastSendStatus } = await chrome.storage.local.get(['pairToken', 'draft', 'lastCaptureError', 'lastSendStatus']);
   if (pairToken) { $('token').value = pairToken; $('pair-state').textContent = '已保存配对码'; }
   if (draft?.url && Array.isArray(draft.images) && Array.isArray(draft.specs) && Array.isArray(draft.warnings)) { render(draft); setStatus('已恢复上次采集记录。可以重新采集当前页，或继续下载 / 发送。'); }
   // The extension popup can close when the user changes tabs. Keep the
   // last local acknowledgment or failure visible on the next popup open.
-  const draftGoodsId=(()=>{try{return new URL(draft?.url).searchParams.get('goods_id');}catch{return null;}})();
-  if(draftGoodsId&&lastSendStatus?.goodsId===draftGoodsId){
-    if(lastSendStatus.status==='saved'&&lastSendStatus.productId){
-      const number=lastSendStatus.productNo?'商品 #'+String(lastSendStatus.productNo).padStart(4,'0'):
-        '商品 ID '+lastSendStatus.productId.slice(0,8);
-      setStatus('上次发送已收到工作台保存回执：'+number+
-        (lastSendStatus.archived?'（商品已移出工作区，可恢复）':'')+'。点击下方按钮打开工作台核对。','success');
-      $('open-workbench').hidden=false;
-    }else if(lastSendStatus.status==='failed')setStatus('上次发送未成功：'+String(lastSendStatus.message||'请重新发送。').slice(0,260),'error');
-  }
+  showSendStatus(lastSendStatus);
+  // Restore the preview before the network poll; an offline local service must
+  // not leave the popup inert for the entire claim timeout.
+  void chrome.runtime.sendMessage({ type: 'check-capture-jobs' }).catch(error => ({ ok: false, error: error?.message || '插件后台未能启动' })).then(claimStatus=>{
+  if(busy||source)return;
   if (claimStatus?.ok === false) {
     $('settings').open = true;
     setStatus(`自动领取失败：${claimStatus.error || lastCaptureError || '请检查配对码和本机服务'}。重新核对配对码，或在商品页手动采集发送。`, 'error');
   } else if (claimStatus?.status === 'opened') setStatus('已自动打开采集任务。请切换到新标签页，登录并确认规格；必要时手动采集发送。', 'success');
   else if (!draft && claimStatus?.status === 'idle') setStatus('已连接工作台，当前没有等待的任务。可返回工作台创建任务，或在此手动采集。','success');
+  });
 } catch { setStatus('浏览器存储暂不可用，仍可采集并下载资料包。', 'error'); }
