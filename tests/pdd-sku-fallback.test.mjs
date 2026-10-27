@@ -41,6 +41,51 @@ test('PDD goods1 SKU parser uses true SKU rows, not guessed text or checkout inf
   assert.equal(result.sku_combinations[1].source_sku_id,'2');
   assert.ok(!JSON.stringify(result).includes('privateToken'));
 });
+
+test('PDD SKU parser picks current matching goodsInfo when stale goods object comes first',t=>{
+  const currentSku={sku_id:77,specs:[{spec_key:'颜色',spec_value:'黑色'}]};
+  const rawData={store:{initDataObj:{
+    goods:{goods_id:'9999999999',sku:[{sku_id:66,specs:[{spec_key:'颜色',spec_value:'错误商品'}]}]},
+    goodsInfo:{goods_id:id,sku:[currentSku]}
+  }}};
+  const found=withMainState(t,rawData,inspectPddPageSkuState);
+  assert.equal(found.goods_id,id);
+  assert.deepEqual(found.sku_combinations.map(r=>r.source_sku_id),['77']);
+  assert.deepEqual(found.variant_groups,[{name:'颜色',values:[{label:'黑色'}]}]);
+  assert.equal(JSON.stringify(found).includes('错误商品'),false);
+});
+test('PDD SKU parser skips same-goods metadata-only state and reads actual initial-state rows',t=>{
+  const originalWindow=globalThis.window,originalLocation=globalThis.location;
+  t.after(()=>{globalThis.window=originalWindow;globalThis.location=originalLocation;});
+  globalThis.location={href:productUrl};
+  globalThis.window={
+    rawData:{store:{initDataObj:{goods:{goods_id:id,title:'当前商品但未加载 SKU'},goodsInfo:{goods_id:id,description:'静态基本信息'}}}},
+    __INITIAL_STATE__:{goods:{goods_id:id,skuList:[{skuId:818,specList:[{name:'容量',value:'500ml'}]}]}},
+    __NEXT_DATA__:null
+  };
+  const found=inspectPddPageSkuState();
+  assert.equal(found.sku_combinations[0].source_sku_id,'818');
+  assert.equal(found.variant_groups[0].values[0].label,'500ml');
+});
+test('PDD SKU parser ignores skeleton SKU IDs before a later parseable current goodsInfo',t=>{
+  const rawData={store:{initDataObj:{
+    goods:{goods_id:id,sku:[{sku_id:111},{sku_id:112}]},
+    goodsInfo:{goods_id:id,sku_list:[{sku_id:113,props_names:'容量:250ml'}]}
+  }}};
+  const result=withMainState(t,rawData,inspectPddPageSkuState);
+  assert.equal(result.sku_combinations.length,1);
+  assert.equal(result.sku_combinations[0].source_sku_id,'113');
+  assert.deepEqual(result.variant_groups[0].values,[{label:'250ml'}]);
+});
+
+test('PDD SKU parser will not use mismatched stored SKU even when the page has no matching SKU data',t=>{
+  const rawData={store:{initDataObj:{
+    goods:{goods_id:'9999999999',sku:[{sku_id:66,specs:[{spec_key:'颜色',spec_value:'其他商品'}]}]},
+    goodsInfo:{goods_id:id,description:'当前商品尚未展开 SKU'}
+  }}};
+  assert.equal(withMainState(t,rawData,inspectPddPageSkuState),null);
+});
+
 test('PDD SKU parser can read documented properties_name / props_names combinations',t=>{
   const rawData={store:{initDataObj:{goods:{goodsId:id,sku_list:[
     {sku_id:1,properties_name:'0:0:颜色:黑色;1:1:尺码:M'},
@@ -200,4 +245,31 @@ test('collector reports safe counts to help diagnose goods #0009 without halluci
   assert.equal(result.variant_groups,undefined);
   assert.ok(result.warnings.some(v=>v.includes('规格结构诊断')&&v.includes('SKU 行 9')));
   assert.equal(calls.filter(x=>x.world==='MAIN').length,2);
+});
+
+
+test('PDD page-state SKU option pools reject sales counters but retain real flask labels',t=>{
+  const rawData={store:{initDataObj:{goods:{goods_id:id,
+    sku_spec:[{spec_key:'容量',values:[
+      '约5斤酒壶送4杯1斗','已拼6798件','已售1.2万+','3件套','500ml'
+    ]}]
+  }}}};
+  const found=withMainState(t,rawData,inspectPddPageSkuState);
+  assert.deepEqual(found.variant_groups,[{name:'容量',values:[
+    {label:'约5斤酒壶送4杯1斗'},{label:'3件套'},{label:'500ml'}
+  ]}]);
+  assert.equal(found.sku_rows,0);
+  assert.equal(found.sku_combinations,undefined,'an option pool cannot prove actual SKU combinations');
+});
+
+test('matching goods ID option pool outranks anonymous but parseable SKU rows',t=>{
+  const originalWindow=globalThis.window,originalLocation=globalThis.location;
+  t.after(()=>{globalThis.window=originalWindow;globalThis.location=originalLocation;});
+  globalThis.location={href:productUrl};
+  globalThis.window={rawData:{store:{initDataObj:{goods:{goods_id:id,sku_spec:[{spec_key:'容量',values:['250ml','500ml']}]}}}},
+    __INITIAL_STATE__:{goods:{sku:[{sku_id:888,props_names:'容量:错误旧SKU'}]}},__NEXT_DATA__:null};
+  const found=inspectPddPageSkuState();
+  assert.equal(found.sku_rows,0,'unidentified old SKU rows must not override explicitly matched current goods options');
+  assert.deepEqual(found.variant_groups,[{name:'容量',values:[{label:'250ml'},{label:'500ml'}]}]);
+  assert.equal(found.sku_combinations,undefined);
 });

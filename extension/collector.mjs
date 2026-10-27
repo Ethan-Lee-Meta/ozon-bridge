@@ -115,6 +115,10 @@ export function collectProductPage() {
   // classes often; unsupported dialogs will safely return no options.
   const variant_groups = [];
   const variantTitle = /^(?:颜色|颜色分类|色号|尺寸|尺码|规格|规格型号|款式|型号|套餐|套餐类型|版本|容量|数量|包装|组合|大小|口味|香型|内存|存储容量|净含量|长度|直径)$/;
+  // Real PDD flask evidence contained “已拼6798件” inside the capacity picker.
+  // This is a sales counter, not a capacity/colour SKU. Only filter anchored
+  // count-like UI text so legitimate labels such as “3件套” remain valid.
+  const salesCounter = /^(?:已拼|已售|月销|月售|累计已售|累计销量|已有|仅剩|剩余)\s*[\d.,万千百+]+\s*(?:件|人|单|笔|份|个|套|台|箱|瓶|双|组)?(?:起|\+)?$/;
   const roots = [...document.querySelectorAll('[role="dialog"], [aria-modal="true"], [class*="sku-modal"], [class*="skuModal"], [class*="sku-panel"], [class*="skuPanel"], [class*="sku-selector"], [class*="skuSelector"], [class*="spec-modal"], [class*="specModal"], [class*="spec-panel"], [class*="specPanel"], [class*="goods-spec"], [class*="goodsSpec"], [class*="sku-dialog"], [class*="skuDialog"]')].slice(0, 75).filter(visible);
   for (const root of roots) {
     const headings = [...root.querySelectorAll('span,div,h2,h3,h4,dt,strong')].slice(0, 300);
@@ -136,7 +140,7 @@ export function collectProductPage() {
         for (const option of controls) {
           if (!visible(option) || option === heading || option.contains(heading)) continue;
           const label = text(option.innerText || option.getAttribute?.('aria-label') || '', 100);
-          if (!label || label === name || label.length > 45 || /^(?:确定|购买|立即购买|加入购物车|已选|请选择|数量|¥|￥)/.test(label) || /[¥￥]\s*\d/.test(label) || labels.has(label)) continue;
+          if (!label || label === name || label.length > 45 || salesCounter.test(label) || /^(?:确定|购买|立即购买|加入购物车|已选|请选择|数量|¥|￥)/.test(label) || /[¥￥]\s*\d/.test(label) || labels.has(label)) continue;
           labels.add(label);
           const imageNode = option.querySelector?.('img');
           const image = imageUrl(imageNode?.currentSrc || imageNode?.getAttribute?.('src') || '');
@@ -166,7 +170,7 @@ export function collectProductPage() {
         for(const node of nodes){
           if(!visible(node)||node===heading||node.contains?.(heading))continue;
           const label=text(node.innerText||node.getAttribute?.('aria-label')||'',100);
-          if(!label||label===name||label.length>60||/^(?:确定|购买|立即购买|加入购物车|已选|请选择|数量|客服)/.test(label)||/[¥￥]\s*\d/.test(label)||seen.has(label))continue;
+          if(!label||label===name||label.length>60||salesCounter.test(label)||/^(?:确定|购买|立即购买|加入购物车|已选|请选择|数量|客服)/.test(label)||/[¥￥]\s*\d/.test(label)||seen.has(label))continue;
           seen.add(label);options.push({label});
         }
         if(options.length>=2&&options.length<=36){variant_groups.push({name,values:options});break;}
