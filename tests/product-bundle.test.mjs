@@ -64,6 +64,11 @@ test('完整来源包合并图片、文字、OCR 和固定交接格式，Base64 
   const imageText = { schema_version: '1.0', kind: 'product-image-text', id: p.id, source_hash: p.sourceHash, records: [{ image_sha256: hash(png), source_url: p.source.images[0], raw_text: '原始图片上文字', corrected_text: '校正后的图片文字', language: 'zh', method: 'manual', checked_at: new Date().toISOString(), findings: [] }] };
   const built = await buildSourceBundle(p, { directory, batchId: 'actual-batch', imageText, includeBase64: true, prompt: '必须复核俄语及无品牌', guide: '完整转换包说明' });
   assert.equal(built.manifest.complete, true); assert.equal(built.manifest.image_count, 2); assert.equal(built.jsonPackage.batch_id, 'actual-batch');
+  assert.equal(built.manifest.evidence.image_backup.complete,true);
+  assert.equal(built.manifest.evidence.sku.state,'no_option_groups');
+  assert.equal(built.manifest.evidence.ocr.state,'records_present');
+  assert.equal(built.manifest.evidence.publication_ready,false);
+  assert.match(built.jsonPackage.content_markdown,/真实 SKU：no_option_groups/);
   assert.equal(built.jsonPackage.images[0].content_base64, png.toString('base64')); assert.deepEqual(built.files.find(file => file.name === built.jsonPackage.images[1].filename).bytes, png);
   assert.match(built.jsonPackage.content_markdown, /原始说明/); assert.match(built.jsonPackage.content_markdown, /人工补充/); assert.match(built.jsonPackage.content_markdown, /校正后的图片文字/);
   for (const name of ['source.json', 'listing-context.json', 'image-text.json', 'content.md', 'CODEX-TASK.md', 'CODEX-GUIDE.md', 'manifest.json', 'conversion-bundle.schema.json']) assert.ok(built.files.some(file => file.name === name));
@@ -191,4 +196,28 @@ test('selected SKU bundle excludes other SKU imagery but retains provenance and 
   const original=JSON.parse(bundle.files.find(x=>x.name==='source.json').bytes.toString());
   assert.deepEqual(original.products[0].images,[own,other,common]);
   assert.equal(bundle.jsonPackage.content_markdown.includes('来源 SKU：111'),true);
+});
+
+
+test('real archived flask labels: image-complete ZIP with no real SKU rows or OCR is explicitly blocked',async t=>{
+  const {directory,p}=await sourceFixture(t);
+  p.source=normalizeSource({...p.source,title:'不锈钢酒壶',
+    variant_groups:[{name:'容量',values:[{label:'约5斤酒壶送4杯1斗'},{label:'已拼6798件'}]}],
+    selected_variant:[{name:'容量',value:'约5斤酒壶送4杯1斗'}],
+    ozon_variant:{axis:'volume',axis_label:'容量',value:'5000ml',family_key:'PDD-FLASK-ARCHIVE',notes:''}
+  });
+  p.sourceHash=sourceHash(p.source);
+  const built=await buildSourceBundle(p,{directory});
+  assert.equal(built.manifest.complete,true,'legacy complete is ONLY image file backup');
+  assert.deepEqual(built.manifest.missing,[]);
+  assert.equal(built.manifest.evidence.sku.state,'no_real_sku_rows');
+  assert.equal(built.manifest.evidence.sku.real_sku_rows,0);
+  assert.equal(built.manifest.evidence.sku.selected_row_matched,false);
+  assert.match(built.manifest.evidence.sku.capacity_mapping_issue,/不能直接换算/);
+  assert.equal(built.manifest.evidence.ocr.state,'no_ocr_records');
+  assert.equal(built.manifest.evidence.ocr.source_images_with_records,0);
+  assert.equal(built.manifest.evidence.publication_ready,false);
+  assert.match(built.manifest.warnings.join(' '),/来源 SKU 证据未齐/);
+  assert.match(built.jsonPackage.content_markdown,/商品发布：未验收/);
+  validateSchema(built.jsonPackage,sourceBundleSchema);
 });
