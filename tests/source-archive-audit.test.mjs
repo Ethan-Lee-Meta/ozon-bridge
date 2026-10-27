@@ -69,6 +69,19 @@ test('source ZIP audit validates actual bytes, not filename or manifest.complete
   buf.writeUInt32LE((buf.readUInt32LE(index+16)^0x01000000)>>>0,index+16);
   assert.throws(()=>readSourceZip(buf),/CRC32|校验失败/);
 });
+test('valid archived flask ZIP remains blocked once 48-hour browser capture window expires',()=>{
+  const archived=makeFlask();archived.capturedAt='2026-10-21T11:42:11.688Z';
+  const now=Date.parse('2026-10-27T09:39:00Z');
+  const old=auditSourceArchive(makeZip(archived),{expectedGoodsId:'538578519342',clock:now});
+  const recency=old.checks.find(c=>c.code==='fresh_browser_capture');
+  assert.equal(recency.status,'blocked');
+  assert.match(recency.detail,/2026-10-21/);
+  assert.equal(old.overall,'blocked');
+  const fresh=make0009();fresh.capturedAt='2026-10-27T01:05:01.141Z';
+  const current=auditSourceArchive(makeZip(fresh),{expectedGoodsId:'853664129919',clock:now});
+  assert.equal(current.checks.find(c=>c.code==='fresh_browser_capture').status,'passed');
+});
+
 test('source ZIP audit requires exact original product identity, without network or publication',()=>{
   const result=auditSourceArchive(makeZip(make0009()),{expectedGoodsId:'538578519342'});
   assert.equal(result.checks.find(c=>c.code==='goods_identity').status,'blocked');
