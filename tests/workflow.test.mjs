@@ -502,3 +502,41 @@ test('legacy local OCR text gains location boxes once without replacing correcti
   await f.app.workflow.waitForIdle();
   assert.equal(calls,2,'current version contains checked region metadata and should reuse it');
 });
+
+
+test('download-and-organize records real image progress and distinguishes OCR from source image backup',async t=>{
+  const f=await fixture(t);
+  const p=await f.capture();
+  const result=await f.request('/api/products/'+p.id+'/prepare',{});
+  assert.equal(result.status,200);
+  await f.app.workflow.waitForIdle();
+  const task=f.app.store.state.workflowTasks.find(x=>x.product_id===p.id&&x.type==='prepare');
+  assert.equal(task.status,'completed',JSON.stringify(task));
+  assert.equal(task.image_progress.done,1);
+  assert.equal(task.image_progress.total,1);
+  assert.equal(task.image_progress.downloaded,1);
+  assert.equal(task.image_progress.failed,0);
+  assert.equal(task.output.download.complete,true);
+  assert.equal(task.output.download.saved,1);
+  assert.equal(task.output.download.missing,0);
+  assert.equal(task.output.phase,'prepared');
+});
+
+test('missing local OCR does not make verified downloaded source images disappear or claim complete',async t=>{
+  const f=await fixture(t,{ocrOptions:{capability:{available:false,engine:null,message:'Tesseract not installed'}}});
+  const p=await f.capture();
+  const started=await f.request('/api/products/'+p.id+'/prepare',{});
+  assert.equal(started.status,200);
+  await f.app.workflow.waitForIdle();
+  const task=f.app.store.state.workflowTasks.find(x=>x.product_id===p.id&&x.type==='prepare');
+  assert.equal(task.status,'needs_attention');
+  assert.equal(task.output.download.complete,true);
+  assert.equal(task.output.download.saved,1);
+  assert.equal(task.output.phase,'ocr');
+  assert.match(task.output.note,/原图已备份/);
+  assert.match(task.output.ocr.error,/Tesseract/);
+  const exported=await f.request('/api/products/'+p.id+'/source-package.json');
+  assert.equal(exported.status,200);
+  assert.equal(exported.data.manifest.image_count,1);
+  assert.equal(exported.data.manifest.complete,true);
+});
