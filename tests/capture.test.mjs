@@ -56,11 +56,11 @@ function element({ text = '', width = 500, height = 500, naturalWidth = 500, nat
   return { innerText: text, naturalWidth, naturalHeight, currentSrc: src, alt, className, parentElement, childElementCount: 0, _visible: visible, getBoundingClientRect: () => ({ width, height }), getAttribute: name => ({ src, 'data-src': dataSrc })[name] || null };
 }
 
-function withPage({ url = source().url, title = '测试商品 - 拼多多', images = [], body = '', jsonLd = [], metadata = {}, titleElements = [], labels = [], buttons = [], skuRoots = [] }, run) {
+function withPage({ url = source().url, title = '测试商品 - 拼多多', images = [], body = '', jsonLd = [], metadata = {}, titleElements = [], labels = [], buttons = [], skuRoots = [], skuHeadings = [] }, run) {
   const previous = Object.fromEntries(['location', 'document', 'getComputedStyle'].map(name => [name, globalThis[name]]));
   globalThis.location = { href: url };
   globalThis.getComputedStyle = element => ({ display: element._visible ? 'block' : 'none', visibility: 'visible', opacity: '1' });
-  globalThis.document = { title, body: { innerText: body }, querySelector: selector => { const name = selector.match(/meta\[property="([^"]+)"/)?.[1]; return metadata[name] ? { content: metadata[name] } : null; }, querySelectorAll: selector => selector === 'img' ? images : selector === 'script[type="application/ld+json"]' ? jsonLd.map(textContent => ({ textContent })) : selector === '.enable-select' ? titleElements : selector === 'span, div, dt, th' ? labels : selector === 'button, [role="button"]' ? buttons : selector.startsWith('[role="dialog"]') ? skuRoots : [] };
+  globalThis.document = { title, body: { innerText: body }, querySelector: selector => { const name = selector.match(/meta\[property="([^"]+)"/)?.[1]; return metadata[name] ? { content: metadata[name] } : null; }, querySelectorAll: selector => selector === 'img' ? images : selector === 'script[type="application/ld+json"]' ? jsonLd.map(textContent => ({ textContent })) : selector === '.enable-select' ? titleElements : selector === 'span, div, dt, th' ? labels : selector === 'button, [role="button"]' ? buttons : selector.startsWith('[role="dialog"]') ? skuRoots : selector === 'span,div,h2,h3,h4,dt,strong' ? skuHeadings : [] };
   try { return run(); } finally { for (const [name, value] of Object.entries(previous)) { if (value === undefined) delete globalThis[name]; else globalThis[name] = value; } }
 }
 
@@ -167,4 +167,21 @@ test('real flask regression: sales count is not a capacity option and quantity-p
     {label:'3件套'},
     {label:'500ml'}
   ]}]);
+});
+
+
+test('hashed-class fallback also ignores sales counters without inventing SKU rows',()=>{
+  const heading=element({text:'容量'});
+  const chips=['已拼6798件','约5斤酒壶送4杯1斗','500ml','3件套'].map(label=>{
+    const node=element({text:label});node.contains=()=>false;return node;
+  });
+  const container={parentElement:null,querySelectorAll:()=>chips};
+  heading.parentElement=container;
+  const collected=withPage({skuHeadings:[heading]},collectProductPage);
+  assert.deepEqual(collected.variant_groups,[{name:'容量',values:[
+    {label:'约5斤酒壶送4杯1斗'},
+    {label:'500ml'},
+    {label:'3件套'}
+  ]}]);
+  assert.equal(Object.hasOwn(collected,'sku_combinations'),false);
 });
