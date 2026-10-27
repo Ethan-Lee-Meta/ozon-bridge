@@ -56,6 +56,19 @@ test('SKU fallback rejects mismatched product ID and other domains / login pages
   assert.equal(withMainState(t,rawData,inspectPddPageSkuState,'https://evil.example/goods1.html?goods_id=999999'),null);
   assert.equal(withMainState(t,rawData,inspectPddPageSkuState,'https://mobile.yangkeduo.com/login.html?goods_id=999999'),null);
 });
+test('PDD page-state SKU option pools reject sales counters but retain real flask labels',t=>{
+  const rawData={store:{initDataObj:{goods:{goods_id:id,
+    sku_spec:[{spec_key:'容量',values:[
+      '约5斤酒壶送4杯1斗','已拼6798件','已售1.2万+','3件套','500ml'
+    ]}]
+  }}}};
+  const found=withMainState(t,rawData,inspectPddPageSkuState);
+  assert.deepEqual(found.variant_groups,[{name:'容量',values:[
+    {label:'约5斤酒壶送4杯1斗'},{label:'3件套'},{label:'500ml'}
+  ]}]);
+  assert.equal(found.sku_rows,0);
+  assert.equal(found.sku_combinations,undefined,'an option pool cannot prove actual SKU combinations');
+});
 test('SKU parser refuses to hallucinate variants when page only has product attributes',t=>{
   const rawData={store:{initDataObj:{goods:{goods_id:id,description:'颜色:黑色,灰色',specs:[{name:'材质',value:'不锈钢'}],sku:[]}}}};
   assert.equal(withMainState(t,rawData,inspectPddPageSkuState),null);
