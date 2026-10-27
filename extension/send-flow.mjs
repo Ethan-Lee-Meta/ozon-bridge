@@ -19,6 +19,9 @@ export async function sendToWorkbench({
   if(typeof token!=='string'||!token.trim())throw new Error('请先保存本机工作台配对码。');
   const sourceId=goodsId(source.url);
   if(!/^\d{1,30}$/.test(sourceId||''))throw new Error('当前商品缺少有效 goods_id，不能确认发送对象。');
+  const pageId=goodsId(pageUrl);
+  if(pageId&&pageId!==sourceId)
+    throw new Error('当前标签页商品 ID 与采集预览不一致。请在实际商品页重新采集后再发送，避免把旧商品发到工作台。');
   const expectedTaskId=task?.url?goodsId(task.url):null;
   // A tab can outlive its old capture lease. Never attach a *different*
   // PDD goods_id to that task; send it as an independent capture instead.
