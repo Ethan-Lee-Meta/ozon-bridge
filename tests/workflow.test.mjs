@@ -520,6 +520,10 @@ test('download-and-organize records real image progress and distinguishes OCR fr
   assert.equal(task.output.download.saved,1);
   assert.equal(task.output.download.missing,0);
   assert.equal(task.output.phase,'prepared');
+  assert.equal(task.output.evidence.image_backup.complete,true);
+  assert.equal(task.output.evidence.sku.state,'no_option_groups');
+  assert.equal(task.output.evidence.publication_ready,false);
+  assert.match(task.output.note,/真实 SKU 仍未核实/);
 });
 
 test('missing local OCR does not make verified downloaded source images disappear or claim complete',async t=>{
