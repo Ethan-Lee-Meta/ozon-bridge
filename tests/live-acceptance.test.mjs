@@ -95,3 +95,17 @@ test('published draft text policy blockers detect shipping and returns claims fr
  assert.equal(result.targets[0].children[0].checks.find(x=>x.code==='russian_text_policy').status,'failed');
  assert.equal(result.overall,'blocked');
 });
+
+
+test('REAL ARCHIVE REGRESSION: audit flags selected 约5斤 wine flask mislabeled as 5000ml',()=>{
+ const parent=source('flask','不锈钢酒壶',{source:{variant_groups:[{
+   name:'容量',values:[{label:'约5斤酒壶送4杯1斗'}]
+ }],sku_combinations:[]}});
+ const child=chosen('容量','约5斤酒壶送4杯1斗','child1');
+ child.source.ozon_variant.value='5000ml';
+ const result=auditLiveTargets({products:[source('nine','雪机'),parent,child]});
+ const check=result.targets[1].children[0].checks.find(x=>x.code==='capacity_source_consistency');
+ assert.equal(check.status,'failed');
+ assert.match(check.detail,/不能直接换算/);
+ assert.equal(result.overall,'blocked');
+});
