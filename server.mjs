@@ -62,6 +62,35 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
     return result;
   }
   const workflow = createWorkflow({ store, directory, root: ROOT, callApi: callLocalApi, json, readJson, ...workflowOptions });
+
+  // One current-source image download per SKU. Keep concrete per-image progress
+  // in the existing workflow task so a slow CDN cannot look like a frozen UI.
+  function startImageDownload(product) {
+    if (!imageDownloads.has(product.id)) {
+      const promise=downloadImages(directory,product,{
+        ...imageOptions,
+        onProgress:async progress=>{
+          if(typeof imageOptions.onProgress==='function'){
+            try{await imageOptions.onProgress(progress);}catch{}
+          }
+          const running=store.state.workflowTasks.find(t=>t.product_id===product.id&&
+            t.status==='running'&&['prepare','pipeline'].includes(t.type));
+          if(!running)return;
+          await store.transact(state=>{
+            const task=state.workflowTasks.find(t=>t.id===running.id);
+            if(!task||task.status!=='running')return;
+            task.phase='download-images';task.image_progress=progress;
+            task.message='正在备份商品原图 '+progress.done+'/'+progress.total+
+              '（已保存 '+progress.downloaded+'，失败 '+progress.failed+'，跳过其他 SKU '+progress.skipped+'）';
+            task.updated_at=now();
+          });
+        }
+      });
+      imageDownloads.set(product.id,promise);
+    }
+    return imageDownloads.get(product.id);
+  }
+
   const requireKey = () => { if (!apiKey || !store.state.settings.clientId) throw new InputError('请先在 Ozon 设置中填写 Client-Id 和 Api-Key。密钥只保留到软件关闭。'); };
   const fingerprint = products => sha({ clientId: store.state.settings.clientId, key: sha(apiKey), allowEstimates: store.state.settings.allowEstimates, products: products.map(p => ({ id: p.id, revision: p.revision, hash: p.sourceHash, draft: p.draft, contentReview: p.contentReview ?? null })) });
 
@@ -617,8 +646,7 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
         const p = find(store.snapshot().products, match[1]); let batch, prompt = '';
         const guide = [await readFile(path.join(ROOT, 'CODEX-GUIDE.md'), 'utf8'), await readFile(path.join(ROOT, 'CODEX-WORKFLOW.md'), 'utf8'), await readFile(path.join(ROOT, 'BRIDGE-CLI.md'), 'utf8')].join('\n\n---\n\n');
         if (req.method === 'POST') {
-          if (!imageDownloads.has(p.id)) imageDownloads.set(p.id, downloadImages(directory, p, imageOptions));
-          try { await imageDownloads.get(p.id); } finally { imageDownloads.delete(p.id); }
+          try { await startImageDownload(p); } finally { imageDownloads.delete(p.id); }
           if (!locked(p) && p.status !== 'imported') {
             const result = await createBatch(directory, [p], store.state.categories, { allowEstimates: store.state.settings.allowEstimates, promptConfig: workflow.prompts() }); batch = result.batch; prompt = result.prompt;
             await store.transact(state => { const current = find(state.products, p.id); if (current.sourceHash !== p.sourceHash || current.revision !== p.revision || locked(current) || current.status === 'imported') throw new InputError('资料准备期间商品已变化，请重新导出。', 409); state.batches.unshift(batch); });
@@ -693,8 +721,7 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
       match = route.match(/^\/api\/products\/([^/]+)\/download-images$/);
       if (match && req.method === 'POST') {
         await readJson(req); const id = match[1];
-        if (!imageDownloads.has(id)) imageDownloads.set(id, downloadImages(directory, find(store.snapshot().products, id), imageOptions));
-        try { json(res, await imageDownloads.get(id)); } finally { imageDownloads.delete(id); }
+        try { json(res, await startImageDownload(find(store.snapshot().products,id))); } finally { imageDownloads.delete(id); }
         return;
       }
       if (route === '/api/batches' && req.method === 'POST') {
