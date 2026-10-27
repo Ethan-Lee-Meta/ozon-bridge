@@ -1,5 +1,5 @@
 import { renderWorkbench, renderPromptPanel, renderMediaSettings, installWorkbench, productLabel } from './workbench.js';
-import { downloadLocalFile, saveBrowserFile, beginNativeSave, isSaveCancelled } from './browser-download.js';
+import { downloadLocalFile, saveBrowserFile, beginNativeSave, resolveNativeSave, isSaveCancelled } from './browser-download.js';
 let workflowState = {};
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -181,6 +181,8 @@ async function downloadSourcePackage(id, button) {
   // Starting it after the API POST would lose transient user activation.
   const nativeSave=beginNativeSave(filename);
   await busy(button,async()=>{
+    // Resolve cancellation before downloading/preparing a potentially large ZIP.
+    await resolveNativeSave(nativeSave);
     const result=await api('/api/products/'+encodeURIComponent(id)+'/source-package',{});
     const saved=await downloadLocalFile(result.download_url || '/api/products/'+encodeURIComponent(id)+'/source-package',
       {filename,nativeSave});
@@ -263,7 +265,7 @@ async function busy(button, action, label = '处理中…') {
   const original = button?.innerHTML;
   if (button) { button.disabled = true; button.textContent = label; }
   try { return await action(); }
-  catch (error) { toast(error.message || '操作未完成，请重试。', 'error'); return undefined; }
+  catch (error) { if(isSaveCancelled(error))toast('已取消保存，没有修改商品数据。');else toast(error.message || '操作未完成，请重试。', 'error'); return undefined; }
   finally { if (button?.isConnected) { button.disabled = false; button.innerHTML = original; } }
 }
 
