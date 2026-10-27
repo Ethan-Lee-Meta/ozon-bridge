@@ -9,19 +9,61 @@ export function inspectPddPageSkuState() {
   const pageId = current.searchParams.get('goods_id') || current.searchParams.get('goodsId') || '';
   if (!/^\d{1,30}$/.test(pageId)) return null;
   const data = window.rawData;
-  const product = data?.store?.initDataObj?.goods ||
-      data?.store?.initDataObj?.goodsInfo ||
-      window.__INITIAL_STATE__?.goods ||
-      window.__NEXT_DATA__?.props?.pageProps?.goods ||
-      null;
-  if (!product || typeof product !== 'object') return null;
-  const identity=product.goods_id||product.goodsId||product.goodsID;
-  if (identity!=null && String(identity)!==pageId) return null;
+  // Dynamic PDD pages can retain a lightweight `goods` object while their
+  // complete SKU data lives in `goodsInfo` or another known initial state.
+  // Reject stale goods IDs *per candidate* instead of rejecting the entire
+  // current product merely because the first candidate was stale.
+  const candidates=[
+    data?.store?.initDataObj?.goods,
+    data?.store?.initDataObj?.goodsInfo,
+    window.__INITIAL_STATE__?.goods,
+    window.__NEXT_DATA__?.props?.pageProps?.goods
+  ].filter(value=>value&&typeof value==='object'&&!Array.isArray(value))
+    .filter(value=>{
+      const id=value.goods_id??value.goodsId??value.goodsID;
+      return id==null||String(id)===pageId;
+    });
+  // A nonempty sku array can contain just IDs or placeholders. Prefer a
+  // candidate with *parseable* option evidence over an earlier skeleton.
+  const skuArrays=value=>[
+    value.sku,value.skus,value.sku_list,value.skuList,
+    value.skuData?.skuList,value.skuData?.sku,value.skuInfo?.skuList,
+    value.sku_info?.sku_list,value.goodsSku?.skuList,value.goods_sku?.sku_list,
+  ].filter(Array.isArray);
+  const parseableRow=sku=>{
+    if(!sku||typeof sku!=='object')return false;
+    const parts=[sku.specs,sku.spec_list,sku.specList].find(Array.isArray);
+    if(parts?.some(p=>(p?.spec_key||p?.parent_name||p?.specKey||p?.name)
+      &&(p?.spec_value||p?.spec_name||p?.specValue||p?.value)))return true;
+    return typeof (sku.props_names||sku.properties_name||sku.propertiesName)==='string'
+      &&/(?:^|;)(?:(?:\d+:){2})?[^:：;]{1,40}[:：][^;]{1,100}/.test(sku.props_names||sku.properties_name||sku.propertiesName);
+  };
+  const score=value=>{
+    if(skuArrays(value).some(rows=>rows.slice(0,1000).some(parseableRow)))return 2;
+    const pools=[value.sku_spec,value.skuSpec,value.sku_specs,value.skuSpecs];
+    if(pools.some(pool=>Array.isArray(pool)&&pool.some(s=>{
+      const values=[s?.values,s?.spec_values,s?.options].find(Array.isArray);
+      return (s?.spec_key||s?.specKey||s?.name)&&values?.length;
+    })))return 1;
+    return 0;
+  };
+  // Only candidates matching the current goods_id (or those without a known
+  // identity) can compete. An explicit goods_id match wins over identity-less snapshots;
+  // within each identity class, parsed rows beat mere option pools.
+  const ranked=candidates.map(value=>({value,quality:score(value),
+    exact:String(value.goods_id??value.goodsId??value.goodsID??'')===pageId}))
+    .filter(item=>item.quality>0)
+    .sort((a,b)=>Number(b.exact)-Number(a.exact)||b.quality-a.quality);
+  const product=ranked[0]?.value||null;
+  if(!product)return null;
   const clean=(value,limit=100)=>typeof value==='string'||typeof value==='number'?String(value).replace(/[\u0000-\u001f]/g,' ').replace(/\s+/g,' ').trim().slice(0,limit):'';
   const groups=[], names=new Map(), combinations=[];
+  // PDD may expose sales counters among DOM chips or option pools. They are
+  // never product specifications, even when placed under a "容量" heading.
+  const salesCounter=/^(?:已拼|已售|月销|月售|累计已售|累计销量|已有|仅剩|剩余)\s*[\d.,万千百+]+\s*(?:件|人|单|笔|份|个|套|台|箱|瓶|双|组)?(?:起|\+)?$/;
   const add=(name,value,image='')=>{
     name=clean(name).slice(0,40);value=clean(value);
-    if (!name||!value||name===value||value.length>100) return;
+    if (!name||!value||name===value||value.length>100||salesCounter.test(value)) return;
     if (!names.has(name)){if(groups.length>=8)return;const group={name,values:[]};groups.push(group);names.set(name,group);}
     const group=names.get(name);
     if(group.values.some(v=>v.label===value)||group.values.length>=36)return;
