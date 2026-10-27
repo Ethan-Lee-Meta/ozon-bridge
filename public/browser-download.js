@@ -23,6 +23,48 @@ export function filenameFromContentDisposition(header) {
   const basic=header.match(/(?:^|;)\s*filename\s*=\s*(?:"([^"]+)"|([^;]+))/i);
   return basic?cleanDownloadFilename((basic[1]||basic[2]).trim()):'';
 }
+// Chrome/Edge File System Access writes directly to a user-approved file.
+// Unlike <a download> and blob: downloads, this never raises a browser
+// download event that IDM extensions can intercept. showSaveFilePicker MUST
+// be invoked synchronously in the original click event, before any await.
+// Capture rejection here immediately, to avoid unhandledrejection while the
+// caller is still waiting for an unrelated HTTP preparation task.
+export function beginNativeSave(filename,{picker=globalThis.showSaveFilePicker}={}) {
+  if(typeof picker!=='function')return null;
+  const options={suggestedName:cleanDownloadFilename(filename||'download')};
+  try {
+    return Promise.resolve(picker(options)).then(
+      handle=>({handle}),error=>({error})
+    );
+  }catch(error){return Promise.resolve({error});}
+}
+export async function resolveNativeSave(attempt) {
+  if(attempt==null)return null; // Unsupported browser: legacy fallback.
+  const item=await attempt;
+  if(item?.error)throw item.error;
+  if(!item?.handle||typeof item.handle.createWritable!=='function')
+    throw new Error('浏览器没有提供可写入的本机文件句柄，请重新选择保存位置。');
+  return item.handle;
+}
+export function isSaveCancelled(error) {
+  return error?.name==='AbortError';
+}
+export async function saveBrowserFile(blob,filename,{nativeSave,documentRef,urlApi,schedule}={}) {
+  if(!(blob instanceof Blob))throw new Error('文件内容无效。');
+  const handle=await resolveNativeSave(nativeSave);
+  if(!handle)return saveBrowserBlob(blob,filename,{documentRef,urlApi,schedule});
+  if(blob.size===0)throw new Error('文件内容为空，未写入硬盘。');
+  let writer;
+  try{
+    writer=await handle.createWritable();
+    await writer.write(blob);
+    await writer.close();
+    return {filename:cleanDownloadFilename(handle.name||filename),bytes:blob.size,method:'file-system-access'};
+  }catch(error){
+    try{await writer?.abort?.();}catch{}
+    throw new Error('浏览器直接保存文件失败：'+(error?.message||'检查保存目录权限和磁盘空间'));
+  }
+}
 export function saveBrowserBlob(blob,filename,{documentRef=globalThis.document,urlApi=globalThis.URL,schedule=globalThis.setTimeout}={}) {
   if (!(blob instanceof Blob)) throw new Error('浏览器下载内容不是有效文件。');
   if (!documentRef?.body || !urlApi?.createObjectURL || !urlApi?.revokeObjectURL) throw new Error('当前浏览器不支持本机文件保存。');
@@ -43,8 +85,10 @@ export function saveBrowserBlob(blob,filename,{documentRef=globalThis.document,u
   schedule(()=>urlApi.revokeObjectURL(objectUrl),30000);
   return {filename:name,bytes:blob.size};
 }
-export async function downloadLocalFile(path,{filename,fetchImpl=globalThis.fetch,documentRef,urlApi,schedule}={}) {
+export async function downloadLocalFile(path,{filename,nativeSave,fetchImpl=globalThis.fetch,documentRef,urlApi,schedule}={}) {
   const localPath=localDownloadPath(path);
+  // Cancelled Save As -> no network request, no created/partial package.
+  const handle=await resolveNativeSave(nativeSave);
   const response=await fetchImpl(localPath,{credentials:'same-origin',cache:'no-store',redirect:'error'});
   if(!response?.ok) {
     let message=`文件下载失败（HTTP ${response?.status||'网络错误'}）。`;
@@ -69,5 +113,5 @@ export async function downloadLocalFile(path,{filename,fetchImpl=globalThis.fetc
   }
   const header=filenameFromContentDisposition(response.headers?.get('content-disposition'));
   const fallback=decodeURIComponent(new URL(localPath,'http://127.0.0.1').pathname.split('/').at(-1)||'download');
-  return saveBrowserBlob(blob,filename||header||fallback,{documentRef,urlApi,schedule});
+  return saveBrowserFile(blob,filename||header||fallback,{nativeSave:handle?Promise.resolve({handle}):null,documentRef,urlApi,schedule});
 }
