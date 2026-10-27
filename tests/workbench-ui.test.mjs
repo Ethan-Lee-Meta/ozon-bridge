@@ -5,6 +5,14 @@ import { renderCaptureStatus, renderWorkbench, renderActivity, productLabel, cla
 const url='https://mobile.yangkeduo.com/goods1.html?ps=EyNivHd4GD';
 const capture=(status,message='等待采集')=>({id:'test-job',url,status,message,created_at:'2026-10-21T00:00:00Z',updated_at:'2026-10-21T00:00:00Z'});
 
+test('completed and partial preparation packages remain downloadable from activity',()=>{
+  for(const status of ['completed','needs_attention']){
+    const html=renderActivity({tasks:[{id:'prep',type:'prepare',product_id:'product-1',status,output:{path:'local.zip'}}]});
+    assert.match(html,/data-action="download-source-package" data-id="product-1"/);
+  }
+  assert.doesNotMatch(renderActivity({tasks:[{id:'prep',type:'prepare',status:'running'}]}),/下载整理后的 ZIP/);
+});
+
 test('capture UI: queued without plugin shows pairing instructions and manual open',()=>{
   const wf={captures:[capture('queued')],extension:{connected:false},tasks:[]};
   const html=renderWorkbench({products:[]},wf);

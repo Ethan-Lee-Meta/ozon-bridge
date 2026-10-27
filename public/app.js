@@ -1,5 +1,5 @@
-import { renderWorkbench, renderPromptPanel, renderMediaSettings, installWorkbench, productLabel } from './workbench.js';
-import { downloadLocalFile, saveBrowserFile, beginNativeSave, resolveNativeSave, isSaveCancelled } from './browser-download.js';
+import { renderWorkbench, renderPromptPanel, renderMediaSettings, installWorkbench, productLabel, renderActivity } from './workbench.js';
+import { downloadLocalFile, saveBrowserFile, beginBrowserSave, resolveNativeSave, isSaveCancelled, getDownloadMode, setDownloadMode, waitForPreparationTask } from './browser-download.js';
 let workflowState = {};
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -175,11 +175,35 @@ async function loadFullPrompt() {
   }
 }
 
+async function prepareSourcePackage(id, button) {
+  if(button?.disabled)return;
+  const filename=id+'.source-package.zip',nativeSave=beginBrowserSave(filename);
+  await busy(button,async()=>{
+    await resolveNativeSave(nativeSave);
+    const result=await api('/api/products/'+encodeURIComponent(id)+'/prepare',{});
+    toast('正在下载原图并整理资料，完成后会自动保存 ZIP；请保持此页面打开。');
+    const task=await waitForPreparationTask(result.task?.id,{
+      readWorkflow:()=>api('/api/workflow',undefined,'GET'),
+      onProgress:async(task,workflow)=>{
+        workflowState=workflow;
+        const activity=$('.wb-activity');
+        if(activity&&!activity.querySelector('details[open]'))activity.outerHTML=renderActivity(workflow);
+        if(button?.isConnected)button.textContent=task?.message||'整理资料中…';
+      }
+    });
+    const saved=await downloadLocalFile('/api/products/'+encodeURIComponent(id)+'/source-package',{filename,nativeSave});
+    await refresh();
+    const partial=task.status==='needs_attention'||task.output?.complete===false;
+    toast((saved.method==='file-system-access'?'资料 ZIP 已保存。':'资料 ZIP 已交给浏览器下载。')+
+      (partial?(task.output?.note||'部分原图或 OCR 尚未完成，请检查 manifest.json 和操作记录。'):'原图和 OCR 已整理完成。'),partial?'error':'success');
+  },'整理资料中…');
+}
+
 async function downloadSourcePackage(id, button) {
+  if(button?.disabled)return;
   const filename=id+'.source-package.zip';
-  // Must request Chrome's native Save As during the original user click.
-  // Starting it after the API POST would lose transient user activation.
-  const nativeSave=beginNativeSave(filename);
+  // Direct mode must request Save As during the original user click.
+  const nativeSave=beginBrowserSave(filename);
   await busy(button,async()=>{
     // Resolve cancellation before downloading/preparing a potentially large ZIP.
     await resolveNativeSave(nativeSave);
@@ -188,7 +212,7 @@ async function downloadSourcePackage(id, button) {
       {filename,nativeSave});
     const missing=result.manifest?.missing||[];
     if(missing.length){
-      toast('ZIP 已保存，但还有 '+missing.length+' 个来源文件未备份。首项：'+
+      toast((saved.method==='file-system-access'?'ZIP 已保存':'ZIP 已交给浏览器下载')+'，但还有 '+missing.length+' 个来源文件未备份。首项：'+
         (missing[0]?.reason||'详情见 ZIP/manifest.json')+'；请勿当作完整资料。','error');
     }else toast((saved.method==='file-system-access'?'已直接保存到你选择的位置':'已交给浏览器下载')+
       '（'+saved.bytes+' 字节），请核对 ZIP 内容。','success');
@@ -282,10 +306,12 @@ async function copy(value, message = '已复制') {
   toast(message, 'success');
 }
 
-async function downloadJson(value, filename,{nativeSave=beginNativeSave(filename)}={}) {
+async function downloadJson(value, filename,{nativeSave=beginBrowserSave(filename)}={}) {
   try{
-    return await saveBrowserFile(new Blob([json(value)], {type:'application/json;charset=utf-8'}),
+    const saved=await saveBrowserFile(new Blob([json(value)], {type:'application/json;charset=utf-8'}),
       filename,{nativeSave});
+    toast(saved.method==='file-system-access'?'JSON 文件已保存。':'JSON 已交给浏览器下载。','success');
+    return saved;
   }catch(error){
     if(isSaveCancelled(error)){toast('已取消保存，没有生成文件。');return null;}
     toast(error?.message||'JSON 保存失败','error');
@@ -371,6 +397,7 @@ function renderBatch(batch) {
 function renderSettings() {
   return `${heading('CONNECTIONS & PREFERENCES', '连接本机，连接你的店铺', 'Ozon 密钥只保存在当前服务进程内存中；重启后需要重新填写。')}
   <div class="split-grid"><div class="stack"><section class="panel"><div class="panel-heading"><h2>Ozon Seller API</h2><span class="badge ${state.settings.hasApiKey?'imported':'collected'}">${state.settings.hasApiKey?'已配置密钥':'等待配置'}</span></div><div class="panel-content"><form id="settings-form"><div class="form-grid"><label class="full">Client ID<input name="clientId" autocomplete="off" value="${esc(state.settings.clientId || '')}" placeholder="Ozon 卖家后台中的 Client ID"></label><label class="full">API Key<input name="apiKey" type="password" autocomplete="new-password" placeholder="${state.settings.hasApiKey?'已保存，留空继续使用当前密钥':'粘贴 Seller API Key'}"><span class="form-help">在 Ozon 卖家后台创建可管理商品的 Seller API 密钥。密钥不会发送给 Codex。</span></label><label class="full"><input id="allow-estimates" type="checkbox" ${state.settings.allowEstimates!==false?'checked':''}> 允许 Codex 在缺少包装数据时查同款／同类商品并合理估算<span class="form-help">每个估算值须记录 parameter_evidence，包含依据、来源和范围；提交预览会标记估算。只估算物流包装尺寸和毛重。</span></label></div><div class="actions" style="margin-top:21px"><button type="submit" class="button primary">保存连接设置</button><button type="button" class="button secondary" data-action="test-ozon">测试连接</button></div></form>${connectionResult?`<div class="notice ${connectionResult.ok?'success':'error'}" style="margin-top:15px">${esc(connectionResult.message)}${connectionResult.ok?` 一级类目：${esc(connectionResult.count)}`:''}</div>`:''}<div class="notice blue" style="margin-top:20px">提交前可查看完整请求内容，并明确确认上传。销售价格与合同币种需确认，实际库存与仓库设置请在卖家后台核对。</div></div></section>
+  <section class="panel"><div class="panel-heading"><h2>文件下载方式</h2></div><div class="panel-content"><label>保存方式<select id="download-mode"><option value="browser" ${getDownloadMode()==='browser'?'selected':''}>浏览器下载（默认）</option><option value="direct" ${getDownloadMode()==='direct'?'selected':''}>选择位置直接保存（Chrome / Edge）</option></select></label><p class="form-help">浏览器下载支持 ZIP、JSON、图片和备份，文件保存在浏览器设置的下载目录。若 IDM 接管下载，可改用直接保存；此模式需要浏览器支持“另存为”接口。设置仅保存在当前浏览器。</p></div></section>
   <section class="panel"><div class="panel-heading"><h2>本机资料备份</h2><a class="button secondary small" href="/api/backup" download>下载记录</a></div><div class="panel-content"><p class="section-description">导出商品与任务记录，不包含密钥、配对码、转换批次文件和图片。完整备份请复制整个数据目录；原图可在商品行点击「备份图片」保存。</p>${state.settings.dataPath?`<label class="field-label">完整数据目录</label><div class="token-field"><code>${esc(state.settings.dataPath)}</code><button class="button secondary small" data-action="copy-data-path">复制</button></div>`:''}</div></section>
   <section class="panel"><div class="panel-heading"><h2>Ozon 属性值查询</h2></div><div class="panel-content"><p class="section-description">字典属性需要使用 Ozon 的属性值 ID。先取得类目与属性定义，再查询对应属性的允许值。</p><form id="values-form"><div class="form-grid"><label>类目 ID<input name="description_category_id" type="number" min="1" required value="${esc(categorySelection.description_category_id)}"></label><label>类型 ID<input name="type_id" type="number" min="1" required value="${esc(categorySelection.type_id)}"></label><label>属性 ID<input name="attribute_id" type="number" min="1" required></label><label>上一页值 ID<input name="last_value_id" type="number" min="0" value="0"></label></div><button class="button secondary" type="submit" style="margin-top:17px">查询属性值</button></form>${valuesResult ? `<pre class="json-result">${esc(json(valuesResult))}</pre><button class="button text small" data-action="copy-values">复制属性值 JSON</button>`:''}</div></section></div>
   <div class="stack"><section class="panel"><div class="panel-heading"><h2>浏览器采集插件</h2><span class="badge imported">仅连接本机</span></div><div class="panel-content"><p class="section-description">配对后可从工作台粘贴链接，让插件打开正常商品页并回传资料；也可手动采集、预览后发送。登录、验证和规格不完整时需在页面处理。</p><label class="field-label">本机地址</label><div class="token-field"><code>${esc(location.origin)}</code><button class="button secondary small" data-action="copy-origin">复制</button></div><label class="field-label">插件配对码</label><div class="token-field"><code>${esc(state.settings.pairToken || '加载中…')}</code><button class="button secondary small" data-action="copy-token">复制</button></div><ol class="instruction-list"><li>Edge 打开 <code>edge://extensions</code>；Chrome 打开 <code>chrome://extensions</code>。</li><li>启用「开发人员模式」，点击「加载解压缩的扩展」。</li><li>选择软件目录中的 <code>extension</code> 文件夹；已安装旧版时点击该扩展的“重新加载”。</li><li>插件固定连接本机 47831 端口，只需填写上方配对码。</li><li>保存配对码后返回工作台刷新，看到“采集浏览器已连接”即可粘贴链接；也可打开商品详情页手动采集发送。</li></ol><div class="notice warning" style="margin-top:17px">配对码相当于本机采集权限，请勿公开分享。无需向本工具提供拼多多密码或登录 Cookie。</div></div></section>
@@ -397,7 +424,7 @@ function renderCategories() {
 function renderHelp() {
   return `${heading('GETTING STARTED · 2.0', '四步完成商品准备与上架', '手动与自动共用资料、校验和操作结果。')}
   <div class="help-grid"><article class="help-card"><span class="step-no">01</span><h3>粘贴链接获取资料</h3><p>先在 Chrome / Edge 重新加载 extension 文件夹并保存配对码。工作台粘贴实际商品详情链接，插件会打开正常页面并回传图片和描述。</p><p>分享短链接先打开后复制商品详情地址。登录、验证或规格不完整时，按实际页面提示处理，再用插件采集发送。</p></article>
-  <article class="help-card"><span class="step-no">02</span><h3>查看图文与 OCR，下载 ZIP</h3><p>点击“下载并整理资料”保存原图并运行本机 OCR；“查看全部资料”集中显示原文、图片、识别文字和校正记录。</p><p>ZIP 包含实际文件，支持批量下载。缺失清单和识别失败会明确显示；OCR 原文仍需要对照图片校正。</p></article>
+  <article class="help-card"><span class="step-no">02</span><h3>查看图文与 OCR，下载 ZIP</h3><p>点击“下载并整理资料”保存原图、运行本机 OCR，并自动下载 ZIP；“查看全部资料”集中显示原文、图片、识别文字和校正记录。</p><p>ZIP 包含实际文件，支持批量下载。缺失清单和识别失败会明确显示；OCR 原文仍需要对照图片校正。</p></article>
   <article class="help-card"><span class="step-no">03</span><h3>交给 Codex，导回完整图文</h3><p>复制本批任务到 Codex，完成后点击“读取 Codex 结果”；也可用“自动转换并导回”调用本机 Codex CLI。文件导入请选择 ozon-conversion-bundle 完整结果包。</p><p>提示词在“Codex 内容转换”页查看和修改，固定清理规则始终生效。自动任务的图像创作、界面检查取决于当前 Codex 可用工具；缺工具时须报告未执行。</p></article>
   <article class="help-card"><span class="step-no">04</span><h3>检查并上架，核验结果</h3><p>先核对俄语文字、每张成品图、真实类目、售价、包装和审核依据。图片需要公开 HTTPS 地址，可在设置页配置自己的存储，再点击“托管转换图片”。</p><p>点击“检查并上架”，缺口解决后确认提交。查询导入回执，再设置实际仓库库存并核验可售状态。任务受理不等于上架，未知结果不自动重传。</p></article></div>
   <section class="panel"><div class="panel-heading"><h2>常见问题</h2></div><div class="panel-content"><div class="faq-item"><h3>下载和上传也会消耗 Codex token 吗？</h3><p>软件直接下载、打包、本机 OCR 和发送 Ozon 请求不调用模型。Codex 决策、阅读工具结果、看图、翻译和生成图片会使用用量；不会按软件下载多少 MB 直接计模型 token。下载 ZIP、JSON、原图和模板使用浏览器本身的保存流程，不会启动迅雷；如果下载管理器扩展仍接管所有浏览器下载，请在浏览器扩展设置中关闭接管。</p></div><div class="faq-item"><h3>自动模式能检查软件吗？</h3><p>每次任务明确要求通过软件查看资料与输出，并记录问题、修正和复测。当前 Codex 没有浏览器工具时必须写明未执行界面检查；可以复制同一任务到有浏览器能力的桌面会话继续。</p></div><div class="faq-item"><h3>哪些内容必须去掉？</h3><p>发布文字和图片均清理商品自身品牌、商家店名、平台、客服联系方式、发货到货时效、运费及退货售后宣传。配件可保留有依据的兼容品牌/型号，不能把有品牌实物修图后称为无品牌。</p></div><div class="faq-item"><h3>第一次连接什么？</h3><p>采集需浏览器插件配对；自动转换需 Codex 登录与可用额度；Ozon 提交需在设置页填写 Seller API 凭据。密钥不发到 Codex 聊天。服务重启后需重新填写内存密钥。</p></div></div></section>`;
@@ -536,19 +563,21 @@ function bindForms() {
 }
 
 document.addEventListener('click', async event => {
-  // All same-origin file links are downloaded through fetch + blob:, never
-  // by navigating to HTTP attachment URLs that external managers can capture.
+  // Fetch local attachments, then save through the chosen browser mechanism.
   const downloadLink=event.target.closest('a[download]');
   if(downloadLink) {
     const href=downloadLink.getAttribute('href');
     if(href?.startsWith('/api/')) {
       event.preventDefault();
       try {
-        const name=downloadLink.getAttribute('download')||decodeURIComponent(new URL(href,location.origin).pathname.split('/').at(-1)||'download');
-        const nativeSave=beginNativeSave(name);
+        const pathname=new URL(href,location.origin).pathname;
+        const segment=decodeURIComponent(pathname.split('/').at(-1)||'download');
+        const extension=/\/codex-guide\/|\/batches\/[^/]+\/prompt$/.test(pathname)?'.md':'.json';
+        const name=downloadLink.getAttribute('download')||(segment.includes('.')?segment:segment+extension);
+        const nativeSave=beginBrowserSave(name);
         const saved=await downloadLocalFile(href,{filename:downloadLink.getAttribute('download')||undefined,nativeSave});
         toast(saved.method==='file-system-access'?'文件已直接保存到你选择的位置（未调用 IDM）。':
-          '文件已交给浏览器下载；如果 IDM 扩展仍接管，请关闭其对 Chrome 的集成。','success');
+          '文件已交给浏览器下载，请在下载列表核对。','success');
       }catch(error){
         if(isSaveCancelled(error))toast('已取消保存，没有下载文件。');
         else toast(error?.message||'浏览器下载失败。','error');
@@ -579,7 +608,7 @@ document.addEventListener('click', async event => {
     case 'copy-full-prompt': await busy(button,async()=>{await loadFullPrompt();if(fullCodexPrompt===null)throw new Error('提示词尚未读取成功，请刷新后重试。');await copy(fullCodexPrompt,'完整 Codex 提示词已复制。');}); break;
     case 'import-content-review': $('#product-dialog').close();openImport('content-review',id);break;
     case 'download-content-review': {
-      const nativeSave=beginNativeSave('content-review.json');
+      const nativeSave=beginBrowserSave('content-review.json');
       await busy(button,async()=>{
         const p=state.products.find(p=>p.id===id);
         if(p?.contentReview)await downloadJson(
@@ -597,7 +626,7 @@ document.addEventListener('click', async event => {
     case 'save-supplemental': await busy(button,()=>saveSupplemental(supplementalPayload()),'保存中…');break;
     case 'listing-context': await busy(button,()=>openListingContext(id),'读取中…');break;
     case 'download-listing-context': {
-      const filename=id+'.listing-context.json',nativeSave=beginNativeSave(filename);
+      const filename=id+'.listing-context.json',nativeSave=beginBrowserSave(filename);
       await busy(button,async()=>{
         const context=await api('/api/products/'+encodeURIComponent(id)+'/listing-context',undefined,'GET');
         await downloadJson(context,filename,{nativeSave});
@@ -637,6 +666,7 @@ document.addEventListener('input', event => {
 });
 document.addEventListener('change', event => {
   if(event.target.matches('[data-select]')){event.target.checked?selected.add(event.target.dataset.select):selected.delete(event.target.dataset.select);updateProductRegion();}
+  if(event.target.id==='download-mode'){try{setDownloadMode(event.target.value);toast('文件保存方式已更新。','success');}catch(error){toast(error.message,'error');}return;}
   if(event.target.id==='select-all'){filteredProducts().forEach(product=>event.target.checked?selected.add(product.id):selected.delete(product.id));updateProductRegion();}
   if(event.target.matches('[data-supplemental-index]')&&supplementalEditor)supplementalEditor.images[Number(event.target.dataset.supplementalIndex)].keep=event.target.checked;
   if(event.target.id==='import-kind')openImport(event.target.value,importProductId);
@@ -714,7 +744,7 @@ $('#listing-context-form').addEventListener('submit',event=>{
 });
 
 document.addEventListener('error',event=>{if(event.target instanceof HTMLImageElement){event.target.style.opacity='.35';event.target.alt='图片暂不可用';}},{capture:true});
-installWorkbench({api,refresh,getState:()=>state,getWorkflow:()=>workflowState,toast,copy,publish:async(id,button)=>{const product=state.products.find(p=>p.id===id);const siblings=product?.variantParentId?state.products.filter(p=>p.variantParentId===product.variantParentId&&!p.archivedFromWorkbench):[];selected=new Set(siblings.length?siblings.map(p=>p.id):[id]);await validateForOzon(button);}});
+installWorkbench({prepareDownload:prepareSourcePackage,api,refresh,getState:()=>state,getWorkflow:()=>workflowState,toast,copy,publish:async(id,button)=>{const product=state.products.find(p=>p.id===id);const siblings=product?.variantParentId?state.products.filter(p=>p.variantParentId===product.variantParentId&&!p.archivedFromWorkbench):[];selected=new Set(siblings.length?siblings.map(p=>p.id):[id]);await validateForOzon(button);}});
 window.addEventListener('hashchange',()=>{const next=location.hash.slice(1);if(['workspace','codex','rules','settings','help'].includes(next)&&next!==view){view=next;render();}});
 if(['workspace','codex','rules','settings','help'].includes(location.hash.slice(1)))view=location.hash.slice(1);
 refresh().catch(error=>{console.error(error);$('#connection').textContent='本机服务未连接';$('#connection').classList.add('failed');$('#app').setAttribute('aria-busy','false');$('#app').innerHTML=`<div class="fatal-error"><h2>暂时无法连接本机工作台</h2><p>${esc(error.message)}</p><p>请保持启动窗口运行，并通过启动器显示的本机地址打开页面。</p><button class="button primary" data-action="refresh">重新连接</button></div>`;});

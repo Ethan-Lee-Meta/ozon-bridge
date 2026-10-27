@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {mkdtemp,rm,readFile} from 'node:fs/promises';
 import {createApp} from '../server.mjs';
-import {cleanDownloadFilename,filenameFromContentDisposition,localDownloadPath,saveBrowserBlob,saveBrowserFile,beginNativeSave,resolveNativeSave,isSaveCancelled,downloadLocalFile} from '../public/browser-download.js';
+import {cleanDownloadFilename,filenameFromContentDisposition,localDownloadPath,saveBrowserBlob,saveBrowserFile,beginNativeSave,resolveNativeSave,isSaveCancelled,downloadLocalFile,beginBrowserSave,getDownloadMode,setDownloadMode,waitForPreparationTask} from '../public/browser-download.js';
 
 function nativeSaveFixture() {
   const clicks=[], revocations=[], created=[];
@@ -28,7 +28,7 @@ test('ZIP is saved only from a browser blob URL, never an interceptable HTTP fil
     return new Response(data,{status:200,headers:{'Content-Type':'application/zip','Content-Disposition':'attachment; filename="actual-source.zip"'}});
   };
   const result=await downloadLocalFile('/api/products/abc/source-package',{fetchImpl,filename:'item.source-package.zip',...browser});
-  assert.deepEqual(calls,[{url:'/api/products/abc/source-package',options:{credentials:'same-origin',cache:'no-store',redirect:'error'}}]);
+  assert.deepEqual(calls,[{url:'/api/products/abc/source-package',options:{credentials:'same-origin',cache:'no-store',redirect:'error',headers:{'X-Bridge-Download':'browser'}}}]);
   assert.equal(result.filename,'item.source-package.zip');
   assert.deepEqual(browser.clicks,[{href:'blob:http://127.0.0.1:47831/native-test',download:'item.source-package.zip'}]);
   assert.equal(browser.created.length,1);
@@ -117,6 +117,15 @@ test('actual local source-package GET can be delivered to a native blob URL with
   assert.equal(source.filename,`${item.id}.source-package.json`);
   const json=JSON.parse(await browser.created[1].text());
   assert.equal(json.source.title,'资料下载验收商品');
+  for(const route of [`/api/products/${item.id}/source-package`,'/api/backup','/api/templates/source']){
+    const response=await fetch(base+route,{headers:{'X-Bridge-Download':'browser'}});
+    assert.equal(response.headers.get('content-type'),'application/x-product-bridge-file');
+    assert.match(response.headers.get('content-disposition'),/^inline; filename=/);
+    const data=new Uint8Array(await response.arrayBuffer());
+    assert.equal(Number(response.headers.get('content-length')),data.length);
+    if(route.endsWith('/source-package'))assert.deepEqual([...data.slice(0,4)],[80,75,3,4]);
+    else assert.ok(JSON.parse(new TextDecoder().decode(data)));
+  }
 });
 
 
@@ -208,4 +217,42 @@ test('native direct save is blocked when user-selected file handle is not writab
   const browser=nativeSaveFixture();
   await assert.rejects(resolveNativeSave(Promise.resolve({handle:{name:'not-writable.zip'}})),/文件句柄/);
   assert.equal(browser.clicks.length,0);
+});
+
+test('default browser downloads work without a picker; direct save is explicitly selected',async()=>{
+  let value=null,picks=0;
+  const storage={getItem:()=>value,setItem:(key,item)=>{value=item;}};
+  assert.equal(getDownloadMode(storage),'browser');
+  const picker=()=>{picks++;throw Error('must not open in browser mode');};
+  const nativeSave=beginBrowserSave('backup.json',{mode:getDownloadMode(storage),picker});
+  const browser=nativeSaveFixture();
+  const saved=await downloadLocalFile('/api/backup',{nativeSave,fetchImpl:async()=>new Response('{"products":[]}',{
+    headers:{'content-disposition':'attachment; filename="bridge-backup.json"'}
+  }),...browser});
+  assert.equal(picks,0);
+  assert.equal(saved.method,'browser-download');
+  assert.equal(browser.clicks[0].download,'bridge-backup.json');
+  setDownloadMode('direct',storage);
+  assert.equal(getDownloadMode(storage),'direct');
+  await assert.rejects(resolveNativeSave(beginBrowserSave('backup.json',{mode:getDownloadMode(storage),picker:undefined})),/不支持直接保存/);
+  setDownloadMode('browser',storage);
+  assert.equal(getDownloadMode(storage),'browser');
+  assert.equal(getDownloadMode({getItem(){throw Error('storage denied');}}),'browser');
+});
+
+test('preparation waits for its own task and allows partial OCR packages to download',async()=>{
+  let reads=0,delays=0;
+  const partial={id:'requested',status:'needs_attention',output:{complete:false,path:'package.zip',ocr:{error:'missing engine'}}};
+  const result=await waitForPreparationTask('requested',{
+    readWorkflow:async()=>({tasks:[{id:'other',status:'completed'},++reads<3?{id:'requested',status:'running'}:partial]}),
+    delay:async()=>{delays++;}
+  });
+  assert.equal(result,partial);
+  assert.equal(reads,3);assert.equal(delays,2);
+  await assert.rejects(waitForPreparationTask('requested',{
+    readWorkflow:async()=>({tasks:[{id:'requested',status:'failed',error:'disk full'}]})
+  }),/disk full/);
+  await assert.rejects(waitForPreparationTask('requested',{
+    readWorkflow:async()=>({tasks:[]}),delay:async()=>{},maxPolls:2
+  }),/仍在整理/);
 });

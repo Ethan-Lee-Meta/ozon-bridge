@@ -23,6 +23,19 @@ export function filenameFromContentDisposition(header) {
   const basic=header.match(/(?:^|;)\s*filename\s*=\s*(?:"([^"]+)"|([^;]+))/i);
   return basic?cleanDownloadFilename((basic[1]||basic[2]).trim()):'';
 }
+const downloadModeKey='product-bridge-download-mode';
+export function getDownloadMode(storage) {
+  try{return (storage??globalThis.localStorage)?.getItem(downloadModeKey)==='direct'?'direct':'browser';}catch{return 'browser';}
+}
+export function setDownloadMode(mode,storage=globalThis.localStorage) {
+  if(!['browser','direct'].includes(mode))throw new Error('未知的文件保存方式。');
+  storage?.setItem(downloadModeKey,mode);
+}
+// Normal browser downloads work without File System Access (Firefox, Safari,
+// embedded browsers). Direct disk writes remain an explicit opt-in for IDM.
+export function beginBrowserSave(filename,{mode=getDownloadMode(),...options}={}) {
+  return mode==='direct'?beginNativeSave(filename,options):null;
+}
 // Chrome/Edge File System Access writes directly to a user-approved file.
 // Unlike <a download> and blob: downloads, this never raises a browser
 // download event that IDM extensions can intercept. showSaveFilePicker MUST
@@ -40,7 +53,7 @@ export function beginNativeSave(filename,{picker=globalThis.showSaveFilePicker,a
   }
   const options={suggestedName:cleanDownloadFilename(filename||'download')};
   try {
-    return Promise.resolve(picker(options)).then(
+    return Promise.resolve(picker.call(globalThis,options)).then(
       handle=>({handle}),error=>({error})
     );
   }catch(error){return Promise.resolve({error});}
@@ -90,13 +103,28 @@ export function saveBrowserBlob(blob,filename,{documentRef=globalThis.document,u
   }
   // Do not revoke immediately: Chrome/Edge may still be preparing the save.
   schedule(()=>urlApi.revokeObjectURL(objectUrl),30000);
-  return {filename:name,bytes:blob.size};
+  return {filename:name,bytes:blob.size,method:'browser-download'};
+}
+
+// Wait for the specific preparation task, including partial OCR results. A
+// failed task must never be presented as a successfully downloaded package.
+export async function waitForPreparationTask(taskId,{readWorkflow,onProgress=()=>{},delay=ms=>new Promise(resolve=>setTimeout(resolve,ms)),maxPolls=900}={}) {
+  if(!taskId)throw new Error('服务未返回整理任务，请刷新后重试。');
+  for(let count=0;count<maxPolls;count++){
+    const workflow=await readWorkflow();
+    const task=workflow.tasks?.find(item=>item.id===taskId);
+    await onProgress(task,workflow);
+    if(task?.status==='failed')throw new Error(task.error||task.message||'资料整理失败，请查看操作记录。');
+    if(['completed','needs_attention'].includes(task?.status))return task;
+    await delay(1000);
+  }
+  throw new Error('资料仍在整理，请查看操作记录，完成后点击“下载 ZIP”保存。');
 }
 export async function downloadLocalFile(path,{filename,nativeSave,fetchImpl=globalThis.fetch,documentRef,urlApi,schedule}={}) {
   const localPath=localDownloadPath(path);
   // Cancelled Save As -> no network request, no created/partial package.
   const handle=await resolveNativeSave(nativeSave);
-  const response=await fetchImpl(localPath,{credentials:'same-origin',cache:'no-store',redirect:'error'});
+  const response=await fetchImpl(localPath,{credentials:'same-origin',cache:'no-store',redirect:'error',headers:{'X-Bridge-Download':'browser'}});
   if(!response?.ok) {
     let message=`文件下载失败（HTTP ${response?.status||'网络错误'}）。`;
     if(response?.headers?.get('content-type')?.includes('application/json')){

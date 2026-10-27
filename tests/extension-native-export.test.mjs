@@ -3,9 +3,25 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
-import {safeExportName,rawSourceExport,saveExportWithPicker} from '../extension/native-export.mjs';
+import {safeExportName,rawSourceExport,saveExportWithPicker,saveExportInBrowser} from '../extension/native-export.mjs';
 
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
+
+test('extension browser download works without a save picker and preserves the source JSON',async()=>{
+  const record={url:'https://mobile.yangkeduo.com/goods.html?goods_id=1',title:'test',images:[],specs:[]};
+  let blob,clicked=false,removed=false,revoked=false;
+  const anchor={style:{},click(){clicked=true;},remove(){removed=true;}};
+  const result=saveExportInBrowser(record,{
+    documentRef:{body:{append(){}},createElement:()=>anchor},
+    urlApi:{createObjectURL(value){blob=value;return 'blob:source-json';},revokeObjectURL(){revoked=true;}},
+    schedule(fn,ms){assert.equal(ms,30000);assert.equal(clicked,true);fn();}
+  });
+  assert.equal(result.method,'browser-download');
+  assert.equal(anchor.download,'test.pdd-source.json');
+  assert.equal(anchor.href,'blob:source-json');
+  assert.equal(removed,true);assert.equal(revoked,true);
+  assert.equal(JSON.parse(await blob.text()).products[0].url,record.url);
+});
 const capture={url:'https://mobile.yangkeduo.com/goods1.html?goods_id=538578519342',
   title:'500ml 酒壶/赠杯子',images:['https://img.pddpic.com/500ml.jpg'],
   specs:['容量:500ml'],variant_groups:[{name:'容量',values:[{label:'500ml'}]}],

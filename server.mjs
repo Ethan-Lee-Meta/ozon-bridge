@@ -39,8 +39,17 @@ async function readJson(req, maximumBytes = 8 * 1024 * 1024) {
   try { return JSON.parse(raw); } catch { throw new InputError('JSON 无法解析。请使用 UTF-8 JSON 文件，不要包含 Markdown 代码围栏或注释。'); }
 }
 function json(res, data, status = 200) { res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(data)); }
-function attachment(res, content, filename, type = 'application/json') { res.writeHead(200, { 'Content-Type': `${type}; charset=utf-8`, 'Content-Disposition': `attachment; filename="${filename}"`, 'Cache-Control': 'no-store' }); res.end(typeof content === 'string' ? content : JSON.stringify(content, null, 2)); }
-function binaryAttachment(res, bytes, filename, type) { res.writeHead(200, { 'Content-Type': type, 'Content-Disposition': `attachment; filename="${filename}"`, 'Cache-Control': 'no-store' }); res.end(bytes); }
+function fileHeaders(res,filename,type,bytes) {
+  // fetch must receive data, without an HTTP attachment response inviting a
+  // download extension to take over before JavaScript can even read the bytes.
+  const transfer=res.browserFileTransfer;
+  return {'Content-Type':transfer?'application/x-product-bridge-file':type,
+    'Content-Disposition':`${transfer?'inline':'attachment'}; filename="${filename}"`,
+    'Content-Length':Buffer.byteLength(bytes),'Cache-Control':'no-store',
+    ...(transfer?{'X-Bridge-Content-Type':type}:{})};
+}
+function attachment(res, content, filename, type = 'application/json') { const bytes=typeof content==='string'?content:JSON.stringify(content,null,2);res.writeHead(200,fileHeaders(res,filename,`${type}; charset=utf-8`,bytes));res.end(bytes); }
+function binaryAttachment(res, bytes, filename, type) { res.writeHead(200,fileHeaders(res,filename,type,bytes));res.end(bytes); }
 
 export async function createApp({ directory = path.join(ROOT, 'data'), port = 47831, ozonOptions = {}, imageOptions = {}, workflowOptions = {}, imageEditOptions = {} } = {}) {
   const store = await new Store(directory).init();
@@ -289,6 +298,7 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
   }
 
   const server = http.createServer(async (req, res) => {
+    res.browserFileTransfer=req.headers['x-bridge-download']==='browser';
     res.setHeader('X-Content-Type-Options', 'nosniff'); res.setHeader('Referrer-Policy', 'no-referrer');
     try {
       const allowedHosts = new Set([`127.0.0.1:${activePort}`, `localhost:${activePort}`]);
@@ -463,7 +473,7 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
           const item = bundle.jsonPackage.images.find(image => image.sha256 === match[2]);
           const file = item && bundle.files.find(file => file.name === item.filename);
           if (!file) throw new InputError('本商品已验证的本地图片不存在或备份损坏。', 404);
-          res.writeHead(200, { 'Content-Type': item.media_type, 'Cache-Control': 'no-store', ...(url.searchParams.has('download') ? { 'Content-Disposition': `attachment; filename="${path.basename(item.filename)}"` } : {}) }); res.end(file.bytes);
+          res.writeHead(200, url.searchParams.has('download') ? fileHeaders(res,path.basename(item.filename),item.media_type,file.bytes) : { 'Content-Type': item.media_type, 'Content-Length':file.bytes.length, 'Cache-Control': 'no-store' }); res.end(file.bytes);
         } else json(res, { product_id: p.id, source_hash: p.sourceHash, source: p.source, supplemental: { description: p.supplemental?.description ?? '' }, listing_context: bundle.jsonPackage.listing_context, image_text: bundle.jsonPackage.image_text,
           images: [...bundle.jsonPackage.images.map(image => ({ filename: image.filename, url: image.source_url || null, local_url: `/api/products/${p.id}/materials-image/${image.sha256}`, sha256: image.sha256, origin: image.role, status: 'cached', bytes: image.bytes })), ...bundle.manifest.missing.map(image => ({ filename: image.filename, url: image.source_url || null, sha256: null, origin: image.role, status: 'missing', reason: image.reason }))],
           conversion: p.draft ?? null, content_review: p.contentReview ?? null, notes: p.conversionNotes ?? '', pricing_input: p.pricingInput ?? null, pricing_report: p.pricingReport ?? null, manifest: bundle.manifest, manual_publication: p.manualPublication ?? null });
