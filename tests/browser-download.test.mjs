@@ -118,3 +118,16 @@ test('actual local source-package GET can be delivered to a native blob URL with
   const json=JSON.parse(await browser.created[1].text());
   assert.equal(json.source.title,'资料下载验收商品');
 });
+
+
+test('server HTML or JSON with status 200 must never be saved as a source ZIP',async()=>{
+  const browser=nativeSaveFixture();
+  const fetchImpl=async()=>new Response('<html>not a real package</html>',{
+    status:200,headers:{'content-type':'application/zip'}
+  });
+  await assert.rejects(downloadLocalFile('/api/products/sample/source-package',{
+    fetchImpl,...browser
+  }),/有效的 ZIP/);
+  assert.equal(browser.clicks.length,0);
+  assert.equal(browser.created.length,0);
+});
