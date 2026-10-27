@@ -207,7 +207,7 @@ test('REAL #0009 brand claim is kept as unresolved supplier evidence, not silent
   assert.equal(built.manifest.evidence.source_brand.status,'source_mentions_brand');
   assert.equal(built.manifest.evidence.source_brand.value,'YAT/亚特');
   assert.ok(built.manifest.warnings.some(w=>w.includes('实物和包装')));
-  assert.match(built.jsonPackage.content_markdown,/来源品牌参数：YAT\\/亚特/);
+  assert.ok(built.jsonPackage.content_markdown.includes('来源品牌参数：YAT/亚特'));
   assert.equal(built.manifest.evidence.publication_ready,false);
 });
 test('source no-brand claim is not elevated into proof of physical SKU branding',async t=>{
