@@ -1,5 +1,6 @@
 import { collectWithSkuFallback } from './collect-flow.mjs';
 import { installInPageSkuButton } from './page-button.mjs';
+import { sendToWorkbench,LOCAL_WORKBENCH } from './send-flow.mjs';
 
 const $ = id => document.getElementById(id);
 let source = null;
@@ -66,6 +67,7 @@ $('capture').addEventListener('click', async () => {
     const result = await collectWithSkuFallback(tab.id);
     if (!result?.url) throw new Error('未能读取页面。请确认商品页已加载，并在页面内手动完成登录或验证。');
     render(result);
+    $('open-workbench').hidden = true;
     // Persist the current preview only in this browser, so popup closure does not lose it.
     await chrome.storage.local.set({ draft: result });
     setStatus(`已采集 ${result.images.length} 张候选图片。检查标题与图片后，下载或发送资料。`, 'success');
@@ -110,24 +112,34 @@ $('send').addEventListener('click', async () => {
   try { record = currentRecord(); } catch (error) { setStatus(error.message, 'error'); return; }
   const token = $('token').value.trim();
   if (!token) { $('settings').open = true; $('token').focus(); setStatus('请先粘贴本机工作台中的采集配对码。也可以直接下载资料包。', 'error'); return; }
-  setBusy(true); setStatus('正在发送到本机工作台…');
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 15000);
+  setBusy(true); setStatus('正在发送并核对商品保存回执…');
+  $('open-workbench').hidden = true;
   try {
     const [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
     const taskKey = `capture-${activeTab?.id}`;
     const task = (await chrome.storage.local.get(taskKey))[taskKey];
-    const route = task ? `/api/extension/capture/${task.id}` : '/api/capture';
-    const response = await fetch('http://127.0.0.1:47831' + route, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify(task ? { lease: task.lease, source: record, navigation: {requested_url:task.url,page_url:activeTab.url} } : record), signal: controller.signal });
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(response.status === 401 || response.status === 403 ? '配对码无效。请从本机工作台设置中重新复制。' : result.error?.message || result.error || result.message || `工作台返回错误 (${response.status})。`);
-    await chrome.storage.local.set({ pairToken: token, draft: record });
-    if (task) await chrome.storage.local.remove(taskKey);
+    const receipt = await sendToWorkbench({source:record,token,task,pageUrl:activeTab?.url||record.url});
+    await chrome.storage.local.set({
+      pairToken:token,draft:record,
+      lastSendReceipt:{goodsId:receipt.goodsId,productId:receipt.productId,
+        productNo:receipt.productNo,savedAt:new Date().toISOString()}
+    });
+    if (task && (receipt.usedTask||receipt.recovered)) await chrome.storage.local.remove(taskKey);
     $('pair-state').textContent = '已保存配对码';
-    setStatus('已发送。请打开本机工作台查看；俄语内容在 Codex 中生成后再导入。', 'success');
+    const number=receipt.productNo?`商品 #${String(receipt.productNo).padStart(4,'0')}`:'商品 ID '+receipt.productId.slice(0,8);
+    setStatus('本机工作台已确认保存：'+number+'（goods_id='+receipt.goodsId+'）'+
+      (receipt.duplicate?'；已有相同来源，未创建重复商品。':'。')+
+      (receipt.note?' '+receipt.note:'')+
+      ' 点击下方“打开工作台核对”，系统会刷新商品列表。','success');
+    $('open-workbench').hidden = false;
   } catch (error) {
-    setStatus(error.name === 'AbortError' ? '连接超时。请确认本机工作台已启动，或先下载资料包。' : error instanceof TypeError ? '无法连接本机工作台。请先启动软件，或使用「下载资料包」。' : error.message, 'error');
-  } finally { clearTimeout(timer); setBusy(false); }
+    setStatus(error?.message||'发送未确认成功，请检查工作台并重试。', 'error');
+  } finally { setBusy(false); }
+});
+
+$('open-workbench').addEventListener('click',async()=>{
+  try { await chrome.tabs.create({url:LOCAL_WORKBENCH+'/#workspace',active:true});window.close(); }
+  catch(error) { setStatus('无法打开本机工作台：'+(error?.message||'请手动打开 http://127.0.0.1:47831'),'error'); }
 });
 
 $('save-token').addEventListener('click', async () => {
