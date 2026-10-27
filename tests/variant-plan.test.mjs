@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {mkdtemp,rm} from 'node:fs/promises';
 import {createApp} from '../server.mjs';
-import {normalizeVariantPlan,suggestedOzonValue,validateOzonVariantGroup} from '../lib/variant-plan.mjs';
+import {normalizeVariantPlan,suggestedOzonValue,validateOzonVariantGroup,capacityMappingIssue} from '../lib/variant-plan.mjs';
 import {normalizeSource,sourceHash} from '../lib/capture.mjs';
 
 const url='https://mobile.yangkeduo.com/goods.html?goods_id=555555';
@@ -135,4 +135,27 @@ test('HTTP variant creation rejects rows absent from the real SKU list',async t=
   const child=app.store.state.products.find(v=>v.variantParentId===parent.id);
   assert.equal(child.source.images[0],'https://img.pddpic.com/black.jpg');
   assert.equal(child.source.sku_combinations.length,2);
+});
+
+
+test('REAL ARCHIVE REGRESSION: selected 约5斤酒壶 cannot be mapped to 5000ml without verified supplier capacity',()=>{
+  const selection=[{name:'容量',value:'约5斤酒壶送4杯1斗'}];
+  assert.match(capacityMappingIssue(selection,'5000ml'),/不能直接换算/);
+  const supplier={url,title:'不锈钢酒壶',variant_groups:[{name:'容量',values:[{label:selection[0].value}]}]};
+  assert.throws(()=>normalizeVariantPlan(supplier,{
+    axis:'volume',axis_label:'容量',
+    variants:[{selection,ozon_value:'5000ml'}]
+  }),/容量映射缺少证据/);
+  const archivedChild={id:'flask-from-real-archive',
+    source:{selected_variant:selection,ozon_variant:{axis:'volume',value:'5000ml'}}};
+  assert.ok(validateOzonVariantGroup(archivedChild,[archivedChild],[archivedChild.id],[])
+    .some(x=>x.includes('不能直接换算')),'even one child must not pass with unverified wrong mL');
+});
+test('exact explicit 250ml and 0.5升 mappings remain supported; contradictory source capacities fail',()=>{
+  assert.equal(capacityMappingIssue([{name:'容量',value:'250ml送漏斗'}],'250 ml'),null);
+  assert.equal(capacityMappingIssue([{name:'容量',value:'0.5升 送杯子'}],'500ml'),null);
+  assert.match(capacityMappingIssue([{name:'容量',value:'250ml送漏斗'}],'500ml'),/不一致/);
+  assert.match(capacityMappingIssue([{name:'容量',value:'250ml+500ml 套装'}],'750ml'),/多个/);
+  assert.equal(capacityMappingIssue([{name:'颜色',value:'银色'}],'500ml'),null,
+    'only contradictory or mass-trade sizes are auto-blocked; other unknowns still require manual review');
 });
