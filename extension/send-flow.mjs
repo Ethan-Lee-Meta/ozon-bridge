@@ -58,6 +58,7 @@ export async function sendToWorkbench({
         (!useTask&&goodsId(savedProduct.source?.url)!==sourceId))
       throw new Error('工作台返回成功状态，但缺少可核对的商品保存回执；不能认定已发送成功。');
     return {productId:id,productNo:Number.isSafeInteger(savedProduct?.productNo)?savedProduct.productNo:null,
+      archived:Boolean(savedProduct?.archivedFromWorkbench),
       duplicate:Boolean(value?.duplicate),updated:Boolean(value?.updated)};
   }
   let receipt=await post();
