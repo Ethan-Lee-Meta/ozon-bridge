@@ -1,8 +1,9 @@
-import {saveExportWithPicker} from './native-export.mjs';
+import {saveExportWithPicker,saveExportInBrowser} from './native-export.mjs';
 
 const title=document.getElementById('product-title');
 const info=document.getElementById('product-info');
 const button=document.getElementById('save');
+const downloadButton=document.getElementById('download');
 const status=document.getElementById('status');
 const id=new URL(location.href).searchParams.get('job');
 const key=/^[a-f0-9-]{36}$/i.test(id||'')?'nativeExport_'+id:null;
@@ -22,9 +23,19 @@ if(!key){
     info.textContent='图片地址 '+(record.images?.length||0)+' 张 · 来源 '+(record.url||'未知')+
       ' · 实际选项以采集记录为准，不自动推断可售 SKU。';
     button.disabled=false;
-    status.textContent='请点击下方按钮，选择本机 JSON 文件保存位置。';
+    downloadButton.disabled=false;
+    status.textContent='请选择浏览器下载，或选择位置直接保存 JSON。';
   }catch(error){title.textContent='无法读取商品资料';status.textContent=error.message;}
 }
+downloadButton.addEventListener('click',()=>{
+  if(!record)return;
+  try{
+    const result=saveExportInBrowser(record);
+    status.textContent='已交给浏览器下载：'+result.filename+'（'+result.bytes+' 字节）。请检查浏览器下载列表。';
+    // Keep the record available for retry: a browser download event cannot
+    // tell us whether the user eventually accepted or cancelled the download.
+  }catch(error){status.textContent='下载失败：'+error.message;}
+});
 button.addEventListener('click',async()=>{
   if(!record)return;
   button.disabled=true;status.textContent='请选择保存路径；不会触发下载管理器。';

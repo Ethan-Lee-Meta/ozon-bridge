@@ -197,7 +197,7 @@ export function renderImageWorkPlan(plan){
 }
 export function renderActivity(wf={}) {
   const entries=[...(wf.captures||[]).map(t=>({...t,type:'capture'})),...(wf.tasks||[])].sort((a,b)=>b.created_at.localeCompare(a.created_at)).slice(0,20);
-  return `<section class="wb-activity"><div class="wb-section-title"><div><h2>操作记录</h2><p>同一份记录，检查手动与自动操作的真实结果。</p></div><span>${entries.length} 条最近记录</span></div>${entries.length?entries.map(t=>`<article class="wb-log"><span class="wb-log-dot ${esc(t.status)}"></span><div><div class="wb-log-title"><b>${esc(t.type==='capture'?'链接采集':taskTypes[t.type]||t.type)}</b><span>${esc(taskStates[t.status]||t.status)}</span><time>${time(t.created_at)}</time></div><p>${esc(t.error||(t.type==='capture'&&t.status==='completed'?'商品采集完成；下载与识字结果见独立整理记录。':t.message)||'')}</p>${t.type==='capture'?`<a href="${esc(t.url)}" target="_blank" rel="noopener noreferrer">查看本次商品链接 ↗</a>`:''}${t.type==='capture'&&['waiting_user','queued','opening'].includes(t.status)?`<div class="actions">${btn('capture-retry','重新领取',t.id)}${btn('capture-cancel','取消',t.id)}</div>`:''}${t.output||t.navigation?`<details><summary>查看输出与检查结果</summary><pre class="wb-json">${esc(JSON.stringify(t.output||t.navigation,null,2))}</pre></details>`:''}${t.output?.prompt_suggestion?btn('apply-suggestion','检查并应用提示词优化',t.id):''}</div></article>`).join(''):'<p class="wb-empty-log">还没有操作记录。采集、识别和转换后会显示在这里。</p>'}</section>`;
+  return `<section class="wb-activity"><div class="wb-section-title"><div><h2>操作记录</h2><p>同一份记录，检查手动与自动操作的真实结果。</p></div><span>${entries.length} 条最近记录</span></div>${entries.length?entries.map(t=>`<article class="wb-log"><span class="wb-log-dot ${esc(t.status)}"></span><div><div class="wb-log-title"><b>${esc(t.type==='capture'?'链接采集':taskTypes[t.type]||t.type)}</b><span>${esc(taskStates[t.status]||t.status)}</span><time>${time(t.created_at)}</time></div><p>${esc(t.error||(t.type==='capture'&&t.status==='completed'?'商品采集完成；下载与识字结果见独立整理记录。':t.message)||'')}</p>${t.type==='capture'?`<a href="${esc(t.url)}" target="_blank" rel="noopener noreferrer">查看本次商品链接 ↗</a>`:''}${t.type==='capture'&&['waiting_user','queued','opening'].includes(t.status)?`<div class="actions">${btn('capture-retry','重新领取',t.id)}${btn('capture-cancel','取消',t.id)}</div>`:''}${t.type==='prepare'&&t.output?.path?`<button class="row-link" data-action="download-source-package" data-id="${esc(t.product_id)}">下载整理后的 ZIP ↓</button>`:''}${t.output||t.navigation?`<details><summary>查看输出与检查结果</summary><pre class="wb-json">${esc(JSON.stringify(t.output||t.navigation,null,2))}</pre></details>`:''}${t.output?.prompt_suggestion?btn('apply-suggestion','检查并应用提示词优化',t.id):''}</div></article>`).join(''):'<p class="wb-empty-log">还没有操作记录。采集、识别和转换后会显示在这里。</p>'}</section>`;
 }
 export function renderPromptPanel(wf={}) {
   const prompt=wf.prompts||{};
@@ -210,7 +210,7 @@ export function renderMediaSettings(wf={}) {
   const c=wf.media||{};
   return `<details class="wb-media"><summary>图片自动托管 · ${c.configured?'已配置':'选填，使用已托管图片时无需配置'}</summary><p>使用你自己的 S3 兼容存储，支持路径式 endpoint。公开地址需指向该桶的文件根目录；软件逐张核对最终字节。密钥仅存本次服务内存。</p><form data-wf-form="media" class="form-grid">${[['endpoint','S3 Endpoint','https://s3.example.com','url'],['bucket','Bucket 桶名','product-images','text'],['region','Region 地区','auto / us-east-1','text'],['public_base','公开图片根地址','https://images.example.com','url'],['access_key_id','Access Key ID','','password'],['secret_access_key','Secret Access Key','','password']].map(([name,label,placeholder,type])=>`<label>${label}<input name="${name}" type="${type}" value="${type==='password'?'':esc(c[name]||'')}" placeholder="${placeholder}" required autocomplete="off"></label>`).join('')}<button class="button primary" type="submit">保存本次图片托管设置</button></form></details>`;
 }
-export function installWorkbench({api,refresh,getState,getWorkflow,toast,copy,publish}) {
+export function installWorkbench({api,refresh,getState,getWorkflow,toast,copy,publish,prepareDownload}) {
   let handling=false;
   let choosingVariant=null;
   let variantSelection={};
@@ -287,6 +287,7 @@ export function installWorkbench({api,refresh,getState,getWorkflow,toast,copy,pu
     const button=event.target.closest('[data-wf-action]');if(!button)return;
     const action=button.dataset.wfAction,id=button.dataset.id;
     // Publishing uses the existing validation flow, which owns its busy state.
+    if(action==='prepare'){prepareDownload(id,button);return;}
     if(action==='publish'){publish(id,button).catch(error=>toast(error.message,'error'));return;}
     perform(button,async()=>{
       if(action==='product-delete'){
@@ -484,8 +485,8 @@ export function installWorkbench({api,refresh,getState,getWorkflow,toast,copy,pu
         const result=await api(`/api/products/${id}/codex`,{mode:'manual',ui_check:true});await refresh();
         dialog('资料已准备好，交给 Codex',`<p>当前提示词 v${esc(result.prompt_version)}。复制以下任务到 Codex，完成后点击“读取结果”；也可以启动本机自动转换。</p>${result.missing?.length?`<div class="notice warning">仍有 ${result.missing.length} 张图缺失，请先检查资料清单。</div>`:''}<textarea id="wb-handoff-text" rows="5" readonly>${esc(result.prompt)}</textarea><div class="wb-dialog-actions">${btn('copy-handoff','复制任务','','primary')}${btn('automatic','自动转换并导回',id)}<button class="button secondary" data-action="load-result" data-id="${result.batch.id}">读取 Codex 结果</button></div>`);return;
       }
-      if(['prepare','ocr','automatic','host'].includes(action)){
-        const suffix={prepare:'prepare',ocr:'ocr',automatic:'codex',host:'host-images'}[action];
+      if(['ocr','automatic','host'].includes(action)){
+        const suffix={ocr:'ocr',automatic:'codex',host:'host-images'}[action];
         await api(`/api/products/${id}/${suffix}`,action==='automatic'?{mode:'automatic',ui_check:true}:{});
         document.querySelector('#wb-dialog')?.close();await refresh();toast('任务已开始，可在操作记录中检查进度。');return;
       }
