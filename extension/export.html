@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>拼多多商品资料 · 保存到电脑</title>
+<link rel="stylesheet" href="export.css">
+</head>
+<body>
+<main>
+  <p class="eyebrow">商品桥 · PRODUCT BRIDGE</p>
+  <h1>直接保存商品资料</h1>
+  <p>使用 Chrome / Edge 的系统“另存为”对话框，将原始 JSON 直接写入你指定的本机文件。不使用 IDM、迅雷或浏览器下载链接。</p>
+  <section aria-label="导出内容">
+    <div class="label">采集商品</div>
+    <strong id="product-title">正在读取采集记录…</strong>
+    <p id="product-info" class="small">当前资料只存在于你的浏览器扩展中。</p>
+  </section>
+  <button id="save" disabled type="button">选择位置并保存 JSON</button>
+  <p id="status" role="status" aria-live="polite">读取采集记录中…</p>
+  <p class="small">此文件是来源资料清单，包含图片地址与 SKU 信息，<strong>不是实际原图 ZIP</strong>。实际原图下载和 OCR 请在本机商品桥的“下载并整理资料”中执行。</p>
+  <p class="small">点击“另存为”后如取消，不会修改商品；如需要同步到工作台，可返回采集插件使用“发送到本机工作台”。</p>
+</main>
+<script type="module" src="export.mjs"></script>
+</body>
+</html>
