@@ -149,3 +149,22 @@ test('DOM collector extracts SKU chips only inside a visible SKU selector, not o
   assert.equal(Object.hasOwn(absent,'variant_groups'),false);
   assert.ok(absent.warnings.some(w=>w.includes('规格选项')));
 });
+
+
+test('real flask regression: sales count is not a capacity option and quantity-pack labels survive',()=>{
+  const parent={parentElement:null,querySelectorAll:()=>[]};
+  const heading=element({text:'容量'});heading.parentElement=parent;
+  const options=['约5斤酒壶送4杯1斗','3件套','已拼6798件','已售1.2万+','500ml'].map(label=>{
+    const node=element({text:label});node.contains=()=>false;return node;
+  });
+  parent.querySelectorAll=()=>options;
+  const modal=element();parent.parentElement=modal;
+  modal.contains=node=>node===parent;
+  modal.querySelectorAll=()=>[heading];
+  const collected=withPage({skuRoots:[modal]},collectProductPage);
+  assert.deepEqual(collected.variant_groups,[{name:'容量',values:[
+    {label:'约5斤酒壶送4杯1斗'},
+    {label:'3件套'},
+    {label:'500ml'}
+  ]}]);
+});
