@@ -89,6 +89,12 @@ test('expired task lease gets one safe standalone retry only when server names l
   assert.equal(calls.length,2);
   assert.ok(calls[1].endsWith('/api/capture'));
 });
+test('stale popup preview cannot be sent while a different PDD item is active',async()=>{
+  await assert.rejects(sendToWorkbench({source,token:'abc',
+    pageUrl:'https://mobile.yangkeduo.com/goods1.html?goods_id=853664129919',
+    fetchImpl:async()=>{throw Error('must not send');}}),/当前标签页商品 ID 与采集预览不一致/);
+});
+
 test('old task from another goods ID is never assigned the flask payload',async()=>{
   const calls=[];
   const mock=async(url,request)=>{
