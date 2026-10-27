@@ -122,7 +122,9 @@ $('send').addEventListener('click', async () => {
     await chrome.storage.local.set({
       pairToken:token,draft:record,
       lastSendReceipt:{goodsId:receipt.goodsId,productId:receipt.productId,
-        productNo:receipt.productNo,savedAt:new Date().toISOString()}
+        productNo:receipt.productNo,savedAt:new Date().toISOString()},
+      lastSendStatus:{status:'saved',goodsId:receipt.goodsId,savedAt:new Date().toISOString(),
+        productNo:receipt.productNo,productId:receipt.productId,archived:receipt.archived}
     });
     if (task && (receipt.usedTask||receipt.recovered)) await chrome.storage.local.remove(taskKey);
     $('pair-state').textContent = '已保存配对码';
@@ -134,7 +136,12 @@ $('send').addEventListener('click', async () => {
       ' 点击下方“打开工作台核对”，系统会刷新商品列表。','success');
     $('open-workbench').hidden = false;
   } catch (error) {
-    setStatus(error?.message||'发送未确认成功，请检查工作台并重试。', 'error');
+    const message=String(error?.message||'发送未确认成功，请检查工作台并重试。').slice(0,360);
+    try {
+      const id=new URL(record.url).searchParams.get('goods_id')||null;
+      await chrome.storage.local.set({lastSendStatus:{status:'failed',goodsId:id,savedAt:new Date().toISOString(),message}});
+    } catch {}
+    setStatus(message, 'error');
   } finally { setBusy(false); }
 });
 
@@ -149,9 +156,21 @@ $('save-token').addEventListener('click', async () => {
 
 try {
   const claimStatus = await chrome.runtime.sendMessage({ type: 'check-capture-jobs' }).catch(error => ({ ok: false, error: error?.message || '插件后台未能启动' }));
-  const { pairToken, draft, lastCaptureError } = await chrome.storage.local.get(['pairToken', 'draft', 'lastCaptureError']);
+  const { pairToken, draft, lastCaptureError, lastSendStatus } = await chrome.storage.local.get(['pairToken', 'draft', 'lastCaptureError', 'lastSendStatus']);
   if (pairToken) { $('token').value = pairToken; $('pair-state').textContent = '已保存配对码'; }
   if (draft?.url && Array.isArray(draft.images) && Array.isArray(draft.specs) && Array.isArray(draft.warnings)) { render(draft); setStatus('已恢复上次采集记录。可以重新采集当前页，或继续下载 / 发送。'); }
+  // The extension popup can close when the user changes tabs. Keep the
+  // last local acknowledgment or failure visible on the next popup open.
+  const draftGoodsId=(()=>{try{return new URL(draft?.url).searchParams.get('goods_id');}catch{return null;}})();
+  if(draftGoodsId&&lastSendStatus?.goodsId===draftGoodsId){
+    if(lastSendStatus.status==='saved'&&lastSendStatus.productId){
+      const number=lastSendStatus.productNo?'商品 #'+String(lastSendStatus.productNo).padStart(4,'0'):
+        '商品 ID '+lastSendStatus.productId.slice(0,8);
+      setStatus('上次发送已收到工作台保存回执：'+number+
+        (lastSendStatus.archived?'（商品已移出工作区，可恢复）':'')+'。点击下方按钮打开工作台核对。','success');
+      $('open-workbench').hidden=false;
+    }else if(lastSendStatus.status==='failed')setStatus('上次发送未成功：'+String(lastSendStatus.message||'请重新发送。').slice(0,260),'error');
+  }
   if (claimStatus?.ok === false) {
     $('settings').open = true;
     setStatus(`自动领取失败：${claimStatus.error || lastCaptureError || '请检查配对码和本机服务'}。重新核对配对码，或在商品页手动采集发送。`, 'error');
