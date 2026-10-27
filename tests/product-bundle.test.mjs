@@ -199,6 +199,27 @@ test('selected SKU bundle excludes other SKU imagery but retains provenance and 
 });
 
 
+test('REAL #0009 brand claim is kept as unresolved supplier evidence, not silently stripped',async t=>{
+  const {directory,p}=await sourceFixture(t);
+  p.source=normalizeSource({...p.source,title:'【亚特】家用电动扫雪机',specs:['品牌: YAT/亚特','产地: 中国大陆','材质: 铜']});
+  p.sourceHash=sourceHash(p.source);
+  const built=await buildSourceBundle(p,{directory});
+  assert.equal(built.manifest.evidence.source_brand.status,'source_mentions_brand');
+  assert.equal(built.manifest.evidence.source_brand.value,'YAT/亚特');
+  assert.ok(built.manifest.warnings.some(w=>w.includes('实物和包装')));
+  assert.match(built.jsonPackage.content_markdown,/来源品牌参数：YAT\\/亚特/);
+  assert.equal(built.manifest.evidence.publication_ready,false);
+});
+test('source no-brand claim is not elevated into proof of physical SKU branding',async t=>{
+  const {directory,p}=await sourceFixture(t);
+  p.source=normalizeSource({...p.source,specs:['品牌：无品牌']});
+  p.sourceHash=sourceHash(p.source);
+  const built=await buildSourceBundle(p,{directory});
+  assert.equal(built.manifest.evidence.source_brand.status,'source_claims_unbranded');
+  assert.equal(built.manifest.evidence.publication_ready,false);
+  assert.ok(!built.manifest.warnings.some(w=>w.includes('标注品牌')));
+});
+
 test('real archived flask labels: image-complete ZIP with no real SKU rows or OCR is explicitly blocked',async t=>{
   const {directory,p}=await sourceFixture(t);
   p.source=normalizeSource({...p.source,title:'不锈钢酒壶',
