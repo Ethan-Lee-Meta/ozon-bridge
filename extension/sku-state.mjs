@@ -19,9 +19,12 @@ export function inspectPddPageSkuState() {
   if (identity!=null && String(identity)!==pageId) return null;
   const clean=(value,limit=100)=>typeof value==='string'||typeof value==='number'?String(value).replace(/[\u0000-\u001f]/g,' ').replace(/\s+/g,' ').trim().slice(0,limit):'';
   const groups=[], names=new Map(), combinations=[];
+  // PDD may expose sales counters among DOM chips or option pools. They are
+  // never product specifications, even when placed under a "容量" heading.
+  const salesCounter=/^(?:已拼|已售|月销|月售|累计已售|累计销量|已有|仅剩|剩余)\s*[\d.,万千百+]+\s*(?:件|人|单|笔|份|个|套|台|箱|瓶|双|组)?(?:起|\+)?$/;
   const add=(name,value,image='')=>{
     name=clean(name).slice(0,40);value=clean(value);
-    if (!name||!value||name===value||value.length>100) return;
+    if (!name||!value||name===value||value.length>100||salesCounter.test(value)) return;
     if (!names.has(name)){if(groups.length>=8)return;const group={name,values:[]};groups.push(group);names.set(name,group);}
     const group=names.get(name);
     if(group.values.some(v=>v.label===value)||group.values.length>=36)return;
