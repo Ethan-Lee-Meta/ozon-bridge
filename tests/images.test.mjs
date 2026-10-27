@@ -67,3 +67,47 @@ test('shared source image across SKU rows is not excluded as belonging to anothe
   const result=await downloadImages(directory,p,{fetchImpl:async url=>{used.push(url.href);return new Response(Buffer.from([0xff,0xd8,0xff,0xd9]),{headers:{'content-type':'image/jpeg'}});}});
   assert.deepEqual(used,[shared]);assert.equal(result.skipped.length,0);
 });
+
+
+test('download progress records cached/downloaded/skipped/failed with no false success',async t=>{
+  const directory=await temp(t),url='https://img.pddpic.com/source-a.jpg';
+  const other='https://img.pddpic.com/other-sku.jpg',blocked='https://img.pddpic.com/blocked.jpg';
+  const p=product([url,other,blocked]);
+  p.source.sku_combinations=[
+    {selection:[{name:'容量',value:'250ml'}],image:url},
+    {selection:[{name:'容量',value:'500ml'}],image:other}
+  ];
+  p.source.selected_variant=[{name:'容量',value:'250ml'}];
+  const jpeg=Buffer.from([0xff,0xd8,0xff,0xd9]),progress=[];
+  const fetchImpl=async addr=>addr.href===blocked?
+    new Response('<html>access denied</html>',{headers:{'Content-Type':'image/jpeg'}}):
+    new Response(jpeg,{headers:{'Content-Type':'application/octet-stream'}});
+  const first=await downloadImages(directory,p,{fetchImpl,onProgress:x=>progress.push(x)});
+  assert.equal(first.downloaded,1);
+  assert.equal(first.failed,1);
+  assert.equal(first.skipped.length,1);
+  assert.deepEqual(progress.map(x=>x.status),['downloaded','skipped','failed']);
+  assert.deepEqual(progress.map(x=>x.done),[1,2,3]);
+  assert.equal(progress.at(-1).downloaded,1);
+  assert.equal(progress.at(-1).failed,1);
+  assert.equal(progress.at(-1).skipped,1);
+  assert.match(first.errors[0].message,/不是真实|拦截/);
+  const second=[];
+  await downloadImages(directory,p,{fetchImpl,onProgress:x=>second.push(x)});
+  assert.equal(second[0].status,'cached','valid previously downloaded original is not fetched again');
+});
+
+test('invalid image data is rejected even with forged image/jpeg MIME; valid octet-stream is allowed',async t=>{
+  const directory=await temp(t);
+  const source=product(['https://img.pddpic.com/one.jpg','https://img.pddpic.com/two.jpg']);
+  let calls=0;
+  const r=await downloadImages(directory,source,{fetchImpl:async()=>{
+    calls++;return calls===1?
+      new Response('<html>sign in</html>',{headers:{'content-type':'image/jpeg'}}):
+      new Response(Buffer.from([0xff,0xd8,0xff,0xd9]),{headers:{'content-type':'application/octet-stream'}});
+  }});
+  assert.equal(r.downloaded,1);
+  assert.equal(r.failed,1);
+  assert.match(r.errors[0].message,/不是真实/);
+  assert.equal(r.files[0].path.endsWith('.jpg'),true);
+});
