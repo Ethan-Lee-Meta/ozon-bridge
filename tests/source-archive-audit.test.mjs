@@ -57,6 +57,7 @@ test('read-only flask archive blocks invented kg-to-ml and absent source SKU row
   assert.equal(result.checks.find(x=>x.code==='capacity_mapping').status,'blocked');
   assert.match(result.checks.find(x=>x.code==='capacity_mapping').detail,/不能直接换算/);
   assert.equal(result.checks.find(x=>x.code==='selected_sku_binding').status,'blocked');
+  assert.equal(result.checks.find(x=>x.code==='sku_options_without_sales_counters').status,'blocked');
   assert.equal(result.publication_ready,false);
 });
 test('source ZIP audit validates actual bytes, not filename or manifest.complete claims',()=>{
