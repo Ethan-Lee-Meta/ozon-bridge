@@ -67,6 +67,17 @@ test('PDD SKU parser skips same-goods metadata-only state and reads actual initi
   assert.equal(found.sku_combinations[0].source_sku_id,'818');
   assert.equal(found.variant_groups[0].values[0].label,'500ml');
 });
+test('PDD SKU parser ignores skeleton SKU IDs before a later parseable current goodsInfo',t=>{
+  const rawData={store:{initDataObj:{
+    goods:{goods_id:id,sku:[{sku_id:111},{sku_id:112}]},
+    goodsInfo:{goods_id:id,sku_list:[{sku_id:113,props_names:'容量:250ml'}]}
+  }}};
+  const result=withMainState(t,rawData,inspectPddPageSkuState);
+  assert.equal(result.sku_combinations.length,1);
+  assert.equal(result.sku_combinations[0].source_sku_id,'113');
+  assert.deepEqual(result.variant_groups[0].values,[{label:'250ml'}]);
+});
+
 test('PDD SKU parser will not use mismatched stored SKU even when the page has no matching SKU data',t=>{
   const rawData={store:{initDataObj:{
     goods:{goods_id:'9999999999',sku:[{sku_id:66,specs:[{spec_key:'颜色',spec_value:'其他商品'}]}]},
