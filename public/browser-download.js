@@ -29,8 +29,15 @@ export function filenameFromContentDisposition(header) {
 // be invoked synchronously in the original click event, before any await.
 // Capture rejection here immediately, to avoid unhandledrejection while the
 // caller is still waiting for an unrelated HTTP preparation task.
-export function beginNativeSave(filename,{picker=globalThis.showSaveFilePicker}={}) {
-  if(typeof picker!=='function')return null;
+export function beginNativeSave(filename,{picker=globalThis.showSaveFilePicker,allowLegacy=false}={}) {
+  if(typeof picker!=='function'){
+    if(allowLegacy)return null;
+    // Never silently downgrade to the anchor download path: that's precisely
+    // how an installed IDM integration re-intercepts ZIP and JSON exports.
+    return Promise.resolve({error:new Error(
+      '浏览器当前不支持直接保存文件。请升级 Chrome/Edge，或暂时关闭 IDM Integration Module 后重试；已阻止可能被 IDM 接管的旧式下载。'
+    )});
+  }
   const options={suggestedName:cleanDownloadFilename(filename||'download')};
   try {
     return Promise.resolve(picker(options)).then(
