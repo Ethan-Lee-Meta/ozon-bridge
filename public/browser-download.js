@@ -59,6 +59,14 @@ export async function downloadLocalFile(path,{filename,fetchImpl=globalThis.fetc
   }
   const blob=await response.blob();
   if(!blob.size)throw new Error('文件内容为空，已取消下载，请检查本机服务。');
+  // A proxy/old server may send HTML or JSON with HTTP 200 instead of a ZIP.
+  // Do not save that error document under a .zip filename and claim success.
+  if(new URL(localPath,'http://127.0.0.1').pathname.endsWith('/source-package')){
+    const magic=new Uint8Array(await blob.slice(0,4).arrayBuffer());
+    if(magic.length<4||magic[0]!==80||magic[1]!==75||
+      !((magic[2]===3&&magic[3]===4)||(magic[2]===5&&magic[3]===6)))
+      throw new Error('资料下载接口没有返回有效的 ZIP 文件（可能是服务错误页），已阻止保存伪 ZIP。');
+  }
   const header=filenameFromContentDisposition(response.headers?.get('content-disposition'));
   const fallback=decodeURIComponent(new URL(localPath,'http://127.0.0.1').pathname.split('/').at(-1)||'download');
   return saveBrowserBlob(blob,filename||header||fallback,{documentRef,urlApi,schedule});
