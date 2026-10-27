@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {mkdtemp,rm,readFile} from 'node:fs/promises';
 import {createApp} from '../server.mjs';
-import {cleanDownloadFilename,filenameFromContentDisposition,localDownloadPath,saveBrowserBlob,downloadLocalFile} from '../public/browser-download.js';
+import {cleanDownloadFilename,filenameFromContentDisposition,localDownloadPath,saveBrowserBlob,saveBrowserFile,beginNativeSave,resolveNativeSave,isSaveCancelled,downloadLocalFile} from '../public/browser-download.js';
 
 function nativeSaveFixture() {
   const clicks=[], revocations=[], created=[];
@@ -130,4 +130,82 @@ test('server HTML or JSON with status 200 must never be saved as a source ZIP',a
   }),/有效的 ZIP/);
   assert.equal(browser.clicks.length,0);
   assert.equal(browser.created.length,0);
+});
+
+
+test('Chrome Save As starts synchronously on user click, writes real ZIP without download events or IDM',async()=>{
+  const events=[],browser=nativeSaveFixture(),data=new Uint8Array([80,75,3,4,0,0,1,2]);
+  let written=null,closed=false;
+  const picker=options=>{
+    events.push('save-picker');
+    assert.deepEqual(options,{suggestedName:'sku-source.zip'});
+    return Promise.resolve({name:'sku-source.zip',async createWritable(){
+      events.push('open-file-writer');
+      return {async write(blob){events.push('write');written=new Uint8Array(await blob.arrayBuffer());},
+        async close(){events.push('close');closed=true;}};
+    }});
+  };
+  // The browser requires this call in the original event handler, before fetch.
+  const nativeSave=beginNativeSave('sku-source.zip',{picker});
+  assert.deepEqual(events,['save-picker']);
+  const result=await downloadLocalFile('/api/products/sku/source-package',{
+    filename:'sku-source.zip',nativeSave,fetchImpl:async()=>{
+      events.push('fetch');
+      return new Response(data,{status:200,headers:{'Content-Type':'application/zip'}});
+    },...browser
+  });
+  assert.deepEqual(events,['save-picker','fetch','open-file-writer','write','close']);
+  assert.deepEqual(written,data);assert.equal(closed,true);
+  assert.equal(result.method,'file-system-access');
+  assert.equal(result.filename,'sku-source.zip');
+  assert.equal(result.bytes,data.length);
+  assert.equal(browser.clicks.length,0,'no <a download>: IDM cannot intercept download event');
+  assert.equal(browser.created.length,0,'no blob: navigation is triggered');
+});
+test('canceling native Save As makes no network requests and never invokes legacy IDM-interceptable download',async()=>{
+  const browser=nativeSaveFixture();
+  const canceled=new Error('User canceled dialog');canceled.name='AbortError';
+  const nativeSave=beginNativeSave('cancel.zip',{picker:()=>Promise.reject(canceled)});
+  assert.equal(isSaveCancelled(canceled),true);
+  let calls=0;
+  await assert.rejects(downloadLocalFile('/api/products/a/source-package',{
+    nativeSave,fetchImpl:async()=>{calls++;return new Response('unused');},...browser
+  }),error=>error===canceled);
+  assert.equal(calls,0);assert.equal(browser.clicks.length,0);
+});
+test('direct browser file writer saves JSON and aborts an interrupted write without a fallback IDM download',async()=>{
+  const browser=nativeSaveFixture();
+  let aborted=0,closed=0,writeCount=0;
+  const handle={name:'items.json',async createWritable(){return{
+    async write(blob){writeCount++;assert.equal(await blob.text(),'{"ok":true}');},
+    async close(){closed++;}
+  }}};
+  const result=await saveBrowserFile(new Blob(['{"ok":true}']),'items.json',{
+    nativeSave:Promise.resolve({handle}),...browser
+  });
+  assert.equal(result.method,'file-system-access');
+  assert.equal(writeCount,1);assert.equal(closed,1);
+  const broken={name:'items.json',async createWritable(){return{
+    async write(){throw new Error('access denied');},
+    async abort(){aborted++;}
+  }}};
+  await assert.rejects(saveBrowserFile(new Blob(['bad']),'items.json',{
+    nativeSave:Promise.resolve({handle:broken}),...browser
+  }),/直接保存文件失败/);
+  assert.equal(aborted,1);assert.equal(browser.clicks.length,0);
+});
+test('unsupported browsers preserve explicit legacy Blob fallback without external download manager invocation',async()=>{
+  const browser=nativeSaveFixture();
+  assert.equal(beginNativeSave('fallback.zip',{picker:undefined,allowLegacy:true}),null);
+  await assert.rejects(resolveNativeSave(beginNativeSave('fallback.zip',{picker:undefined})),/已阻止.*IDM/);
+  const nativeSave=null;
+  const result=await saveBrowserFile(new Blob(['hello']),'fallback.txt',{nativeSave,...browser});
+  assert.equal(result.filename,'fallback.txt');
+  assert.equal(browser.clicks.length,1);
+  assert.ok(browser.clicks[0].href.startsWith('blob:'));
+});
+test('native direct save is blocked when user-selected file handle is not writable',async()=>{
+  const browser=nativeSaveFixture();
+  await assert.rejects(resolveNativeSave(Promise.resolve({handle:{name:'not-writable.zip'}})),/文件句柄/);
+  assert.equal(browser.clicks.length,0);
 });

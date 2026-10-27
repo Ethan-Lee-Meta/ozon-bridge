@@ -22,8 +22,8 @@
       <div class="image-heading"><span>取消勾选头像、广告或无关图片</span><button id="select-all" class="text-button" type="button">全选</button><button id="select-none" class="text-button" type="button">全不选</button></div>
       <div id="images" class="image-grid"></div>
       <ul id="warnings" class="warnings"></ul>
-      <div class="actions"><button class="secondary" id="download" type="button">下载资料包</button><button class="primary" id="send" type="button">发送到本机工作台</button></div>
-      <p class="hint">资料包：.pdd-source.json · 工作台未启动时也能下载</p>
+      <div class="actions"><button class="secondary" id="download" type="button">直接保存来源 JSON（不经 IDM）</button><button class="primary" id="send" type="button">发送到本机工作台</button></div>
+      <p class="hint">点击后会打开独立保存标签页，再通过 Chrome “另存为”直接写入 JSON；不触发 IDM 下载。此文件仅包含图片 URL，完整图片 ZIP 请在工作台生成。</p>
     </section>
     <details id="settings" class="settings"><summary>连接本机工作台 <span id="pair-state">未配对</span></summary><p class="hint">在工作台设置复制采集配对码。Ozon 密钥只需填在工作台中。</p><label>采集配对码<input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="粘贴工作台中的配对码"></label><button id="save-token" class="secondary full" type="button">保存配对码</button><p class="hint">固定地址：127.0.0.1:47831 · 配对码仅保存在本浏览器</p></details>
   </main><footer>本机处理 · 人工预览 · 不绕过登录与验证</footer>

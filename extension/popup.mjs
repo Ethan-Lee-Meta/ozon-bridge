@@ -88,19 +88,20 @@ $('install-page-capture').addEventListener('click',async()=>{
 $('select-all').addEventListener('click', () => { $('images').querySelectorAll('input').forEach(input => { input.checked = true; }); updateImageCount(); });
 $('select-none').addEventListener('click', () => { $('images').querySelectorAll('input').forEach(input => { input.checked = false; }); updateImageCount(); });
 
-$('download').addEventListener('click', () => {
-  try {
-    const record = currentRecord();
-    chrome.storage.local.set({ draft: record }).catch(() => {});
-    const blob = new Blob([JSON.stringify({ schema_version: '1.0', kind: 'pdd-source', products: [record] }, null, 2)], { type: 'application/json;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = `${record.title.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/[. ]+$/, '').slice(0, 60) || 'product'}.pdd-source.json`;
-    document.body.append(anchor); anchor.click(); anchor.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 20000);
-    setStatus('资料包已交给浏览器下载。可在本机工作台导入。', 'success');
-  } catch (error) { setStatus(error.message, 'error'); }
+$('download').addEventListener('click', async () => {
+  if(busy)return;
+  let record;
+  try{record=currentRecord();}catch(error){setStatus(error.message||'请先采集商品。','error');return;}
+  setBusy(true);
+  try{
+    const id=crypto.randomUUID(),key='nativeExport_'+id;
+    await chrome.storage.local.set({draft:record,[key]:{record,createdAt:Date.now()}});
+    // Toolbar popups are destroyed on focus changes. Opening Save As here can
+    // abort the write. A normal extension tab persists through the file picker.
+    await chrome.tabs.create({url:chrome.runtime.getURL('export.html?job='+id)});
+    setStatus('已打开独立保存页面。请在新标签页点击“选择位置并保存 JSON”，不会启动 IDM。','success');
+  }catch(error){setStatus('打开原生保存页失败：'+(error?.message||'请检查扩展权限'),'error');}
+  finally{setBusy(false);}
 });
 
 $('send').addEventListener('click', async () => {

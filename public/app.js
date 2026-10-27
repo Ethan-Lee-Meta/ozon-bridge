@@ -1,5 +1,5 @@
 import { renderWorkbench, renderPromptPanel, renderMediaSettings, installWorkbench, productLabel } from './workbench.js';
-import { downloadLocalFile, saveBrowserBlob } from './browser-download.js';
+import { downloadLocalFile, saveBrowserFile, beginNativeSave, resolveNativeSave, isSaveCancelled } from './browser-download.js';
 let workflowState = {};
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -176,16 +176,22 @@ async function loadFullPrompt() {
 }
 
 async function downloadSourcePackage(id, button) {
+  const filename=id+'.source-package.zip';
+  // Must request Chrome's native Save As during the original user click.
+  // Starting it after the API POST would lose transient user activation.
+  const nativeSave=beginNativeSave(filename);
   await busy(button,async()=>{
-    const result = await api(`/api/products/${encodeURIComponent(id)}/source-package`,{});
-    const saved=await downloadLocalFile(result.download_url || `/api/products/${encodeURIComponent(id)}/source-package`,{filename:`${id}.source-package.zip`});
+    // Resolve cancellation before downloading/preparing a potentially large ZIP.
+    await resolveNativeSave(nativeSave);
+    const result=await api('/api/products/'+encodeURIComponent(id)+'/source-package',{});
+    const saved=await downloadLocalFile(result.download_url || '/api/products/'+encodeURIComponent(id)+'/source-package',
+      {filename,nativeSave});
     const missing=result.manifest?.missing||[];
     if(missing.length){
-      toast('ZIP 已交给浏览器保存，但还有 '+missing.length+' 个来源文件未备份。首项：'+
+      toast('ZIP 已保存，但还有 '+missing.length+' 个来源文件未备份。首项：'+
         (missing[0]?.reason||'详情见 ZIP/manifest.json')+'；请勿当作完整资料。','error');
-    }else{
-      toast('完整来源资料 ZIP 已交给浏览器保存（'+saved.bytes+' 字节）；请核实浏览器下载记录。','success');
-    }
+    }else toast((saved.method==='file-system-access'?'已直接保存到你选择的位置':'已交给浏览器下载')+
+      '（'+saved.bytes+' 字节），请核对 ZIP 内容。','success');
   },'准备资料包…');
 }
 
@@ -259,7 +265,7 @@ async function busy(button, action, label = '处理中…') {
   const original = button?.innerHTML;
   if (button) { button.disabled = true; button.textContent = label; }
   try { return await action(); }
-  catch (error) { toast(error.message || '操作未完成，请重试。', 'error'); return undefined; }
+  catch (error) { if(isSaveCancelled(error))toast('已取消保存，没有修改商品数据。');else toast(error.message || '操作未完成，请重试。', 'error'); return undefined; }
   finally { if (button?.isConnected) { button.disabled = false; button.innerHTML = original; } }
 }
 
@@ -276,8 +282,15 @@ async function copy(value, message = '已复制') {
   toast(message, 'success');
 }
 
-function downloadJson(value, filename) {
-  return saveBrowserBlob(new Blob([json(value)], {type:'application/json;charset=utf-8'}), filename);
+async function downloadJson(value, filename,{nativeSave=beginNativeSave(filename)}={}) {
+  try{
+    return await saveBrowserFile(new Blob([json(value)], {type:'application/json;charset=utf-8'}),
+      filename,{nativeSave});
+  }catch(error){
+    if(isSaveCancelled(error)){toast('已取消保存，没有生成文件。');return null;}
+    toast(error?.message||'JSON 保存失败','error');
+    return null;
+  }
 }
 
 function badge(product) { return `<span class="badge ${esc(product.status || 'unknown')}">${esc(sellerUiVerified(product)?'后台发布已核验':statusLabels[product.status] || product.status || '状态待确认')}</span>`; }
@@ -531,9 +544,15 @@ document.addEventListener('click', async event => {
     if(href?.startsWith('/api/')) {
       event.preventDefault();
       try {
-        await downloadLocalFile(href,{filename:downloadLink.getAttribute('download')||undefined});
-        toast('已交给浏览器下载，请查看浏览器下载记录或保存位置提示。','success');
-      } catch(error){toast(error.message||'浏览器下载失败。','error');}
+        const name=downloadLink.getAttribute('download')||decodeURIComponent(new URL(href,location.origin).pathname.split('/').at(-1)||'download');
+        const nativeSave=beginNativeSave(name);
+        const saved=await downloadLocalFile(href,{filename:downloadLink.getAttribute('download')||undefined,nativeSave});
+        toast(saved.method==='file-system-access'?'文件已直接保存到你选择的位置（未调用 IDM）。':
+          '文件已交给浏览器下载；如果 IDM 扩展仍接管，请关闭其对 Chrome 的集成。','success');
+      }catch(error){
+        if(isSaveCancelled(error))toast('已取消保存，没有下载文件。');
+        else toast(error?.message||'浏览器下载失败。','error');
+      }
       return;
     }
   }
@@ -559,10 +578,31 @@ document.addEventListener('click', async event => {
     case 'view-materials': await busy(button,()=>openMaterials(id),'读取中…'); break;
     case 'copy-full-prompt': await busy(button,async()=>{await loadFullPrompt();if(fullCodexPrompt===null)throw new Error('提示词尚未读取成功，请刷新后重试。');await copy(fullCodexPrompt,'完整 Codex 提示词已复制。');}); break;
     case 'import-content-review': $('#product-dialog').close();openImport('content-review',id);break;
-    case 'download-content-review': await busy(button,async()=>{const p=state.products.find(p=>p.id===id);if(p?.contentReview)downloadJson({schema_version:'1.0',kind:'ozon-content-review',products:[p.contentReview]},'content-review.json');else{const response=await fetch(`/api/products/${encodeURIComponent(id)}/content-review-template`,{cache:'no-store'});const value=await response.json();if(!response.ok)throw Error(value.error||'模板读取失败');downloadJson(value,'content-review.json');}});break;
+    case 'download-content-review': {
+      const nativeSave=beginNativeSave('content-review.json');
+      await busy(button,async()=>{
+        const p=state.products.find(p=>p.id===id);
+        if(p?.contentReview)await downloadJson(
+          {schema_version:'1.0',kind:'ozon-content-review',products:[p.contentReview]},
+          'content-review.json',{nativeSave}
+        );
+        else{
+          const response=await fetch('/api/products/'+encodeURIComponent(id)+'/content-review-template',{cache:'no-store'});
+          const value=await response.json();
+          if(!response.ok)throw Error(value.error||'模板读取失败');
+          await downloadJson(value,'content-review.json',{nativeSave});
+        }
+      });break;
+    }
     case 'save-supplemental': await busy(button,()=>saveSupplemental(supplementalPayload()),'保存中…');break;
     case 'listing-context': await busy(button,()=>openListingContext(id),'读取中…');break;
-    case 'download-listing-context': await busy(button,async()=>{const context=await api(`/api/products/${encodeURIComponent(id)}/listing-context`,undefined,'GET');downloadJson(context,`${id}.listing-context.json`);});break;
+    case 'download-listing-context': {
+      const filename=id+'.listing-context.json',nativeSave=beginNativeSave(filename);
+      await busy(button,async()=>{
+        const context=await api('/api/products/'+encodeURIComponent(id)+'/listing-context',undefined,'GET');
+        await downloadJson(context,filename,{nativeSave});
+      });break;
+    }
     case 'copy-procurement': await busy(button,async()=>{const product=state.products.find(product=>product.id===id);if(!product)throw new Error('商品不存在，请刷新。');const terms=procurement(product).search_terms;if(!terms.length)throw new Error('请先补充中文采购搜索词。');await copy(terms.join('\n'),'中文采购搜索词已复制。');});break;
     case 'go-settings': view='settings';location.hash=view;render();break;
     case 'go-workspace': view='workspace';location.hash=view;render();break;
