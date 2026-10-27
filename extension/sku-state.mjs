@@ -9,14 +9,34 @@ export function inspectPddPageSkuState() {
   const pageId = current.searchParams.get('goods_id') || current.searchParams.get('goodsId') || '';
   if (!/^\d{1,30}$/.test(pageId)) return null;
   const data = window.rawData;
-  const product = data?.store?.initDataObj?.goods ||
-      data?.store?.initDataObj?.goodsInfo ||
-      window.__INITIAL_STATE__?.goods ||
-      window.__NEXT_DATA__?.props?.pageProps?.goods ||
-      null;
-  if (!product || typeof product !== 'object') return null;
-  const identity=product.goods_id||product.goodsId||product.goodsID;
-  if (identity!=null && String(identity)!==pageId) return null;
+  // Dynamic PDD pages can retain a lightweight `goods` object while their
+  // complete SKU data lives in `goodsInfo` or another known initial state.
+  // Reject stale goods IDs *per candidate* instead of rejecting the entire
+  // current product merely because the first candidate was stale.
+  const candidates=[
+    data?.store?.initDataObj?.goods,
+    data?.store?.initDataObj?.goodsInfo,
+    window.__INITIAL_STATE__?.goods,
+    window.__NEXT_DATA__?.props?.pageProps?.goods
+  ].filter(value=>value&&typeof value==='object'&&!Array.isArray(value))
+    .filter(value=>{
+      const id=value.goods_id??value.goodsId??value.goodsID;
+      return id==null||String(id)===pageId;
+    });
+  const hasSkuData=value=>[
+    value.sku,value.skus,value.sku_list,value.skuList,
+    value.skuData?.skuList,value.skuData?.sku,value.skuInfo?.skuList,
+    value.sku_info?.sku_list,value.goodsSku?.skuList,value.goods_sku?.sku_list,
+  ].some(list=>Array.isArray(list)&&list.length>0)||
+    [value.sku_spec,value.skuSpec,value.sku_specs,value.skuSpecs]
+      .some(list=>Array.isArray(list)&&list.length>0);
+  // Prefer a matching product that actually contains SKU evidence. When
+  // identity is explicitly present, prioritize it over an identity-less
+  // candidate; never use a candidate with a contradictory goods ID.
+  const eligible=candidates.filter(hasSkuData);
+  const product=eligible.find(value=>String(value.goods_id??value.goodsId??value.goodsID??'')===pageId)
+    ||eligible[0]||null;
+  if(!product)return null;
   const clean=(value,limit=100)=>typeof value==='string'||typeof value==='number'?String(value).replace(/[\u0000-\u001f]/g,' ').replace(/\s+/g,' ').trim().slice(0,limit):'';
   const groups=[], names=new Map(), combinations=[];
   const add=(name,value,image='')=>{
