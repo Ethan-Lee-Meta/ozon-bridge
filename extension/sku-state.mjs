@@ -23,19 +23,38 @@ export function inspectPddPageSkuState() {
       const id=value.goods_id??value.goodsId??value.goodsID;
       return id==null||String(id)===pageId;
     });
-  const hasSkuData=value=>[
+  // A nonempty sku array can contain just IDs or placeholders. Prefer a
+  // candidate with *parseable* option evidence over an earlier skeleton.
+  const skuArrays=value=>[
     value.sku,value.skus,value.sku_list,value.skuList,
     value.skuData?.skuList,value.skuData?.sku,value.skuInfo?.skuList,
     value.sku_info?.sku_list,value.goodsSku?.skuList,value.goods_sku?.sku_list,
-  ].some(list=>Array.isArray(list)&&list.length>0)||
-    [value.sku_spec,value.skuSpec,value.sku_specs,value.skuSpecs]
-      .some(list=>Array.isArray(list)&&list.length>0);
-  // Prefer a matching product that actually contains SKU evidence. When
-  // identity is explicitly present, prioritize it over an identity-less
-  // candidate; never use a candidate with a contradictory goods ID.
-  const eligible=candidates.filter(hasSkuData);
-  const product=eligible.find(value=>String(value.goods_id??value.goodsId??value.goodsID??'')===pageId)
-    ||eligible[0]||null;
+  ].filter(Array.isArray);
+  const parseableRow=sku=>{
+    if(!sku||typeof sku!=='object')return false;
+    const parts=[sku.specs,sku.spec_list,sku.specList].find(Array.isArray);
+    if(parts?.some(p=>(p?.spec_key||p?.parent_name||p?.specKey||p?.name)
+      &&(p?.spec_value||p?.spec_name||p?.specValue||p?.value)))return true;
+    return typeof (sku.props_names||sku.properties_name||sku.propertiesName)==='string'
+      &&/(?:^|;)(?:(?:\\d+:){2})?[^:：;]{1,40}[:：][^;]{1,100}/.test(sku.props_names||sku.properties_name||sku.propertiesName);
+  };
+  const score=value=>{
+    if(skuArrays(value).some(rows=>rows.slice(0,1000).some(parseableRow)))return 2;
+    const pools=[value.sku_spec,value.skuSpec,value.sku_specs,value.skuSpecs];
+    if(pools.some(pool=>Array.isArray(pool)&&pool.some(s=>{
+      const values=[s?.values,s?.spec_values,s?.options].find(Array.isArray);
+      return (s?.spec_key||s?.specKey||s?.name)&&values?.length;
+    })))return 1;
+    return 0;
+  };
+  // Only candidates matching the current goods_id (or those without a known
+  // identity) can compete. Valid rows beat mere option pools, and a verified
+  // exact identity breaks ties, preventing stale page-state data leakage.
+  const ranked=candidates.map(value=>({value,quality:score(value),
+    exact:String(value.goods_id??value.goodsId??value.goodsID??'')===pageId}))
+    .filter(item=>item.quality>0)
+    .sort((a,b)=>b.quality-a.quality||Number(b.exact)-Number(a.exact));
+  const product=ranked[0]?.value||null;
   if(!product)return null;
   const clean=(value,limit=100)=>typeof value==='string'||typeof value==='number'?String(value).replace(/[\u0000-\u001f]/g,' ').replace(/\s+/g,' ').trim().slice(0,limit):'';
   const groups=[], names=new Map(), combinations=[];
