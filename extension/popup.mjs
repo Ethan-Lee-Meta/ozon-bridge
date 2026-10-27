@@ -129,6 +129,7 @@ $('send').addEventListener('click', async () => {
     const number=receipt.productNo?`商品 #${String(receipt.productNo).padStart(4,'0')}`:'商品 ID '+receipt.productId.slice(0,8);
     setStatus('本机工作台已确认保存：'+number+'（goods_id='+receipt.goodsId+'）'+
       (receipt.duplicate?'；已有相同来源，未创建重复商品。':'。')+
+      (receipt.archived?' 该商品已移出工作区，请在下方“已移出工作区”中恢复。':'')+
       (receipt.note?' '+receipt.note:'')+
       ' 点击下方“打开工作台核对”，系统会刷新商品列表。','success');
     $('open-workbench').hidden = false;
