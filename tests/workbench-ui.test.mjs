@@ -297,3 +297,10 @@ test('card exposes a single primary next step and does not offer publishing an i
   actions=html.match(/<div class="wb-product-actions">(.*?)<\/div>/s)[1];
   assert.match(actions,/继续完善 AI 资料/);assert.doesNotMatch(actions,/发布前检查/);
 });
+
+
+test('workbench displays the actual current Ozon selling state even with a legacy pending summary',()=>{
+  const p={id:'real-api-sku',productNo:11,status:'imported',source:{title:'Фляга',images:[]},publication:{summary:{stage:'pending_verification'},raw:{statuses:{status:'price_sent',status_name:'Продается',moderate_status:'approved',validation_status:'success',is_created:true},stocks:{has_stock:true},visibility_details:{has_price:true},errors:[]}}};
+  assert.match(renderWorkbench({products:[p]},{}),/平台已核验可售/);
+  p.publication.raw.statuses.is_created=false;assert.doesNotMatch(renderWorkbench({products:[p]},{}),/平台已核验可售/);
+});

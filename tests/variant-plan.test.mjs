@@ -35,6 +35,9 @@ test('live Ozon metadata and common model/volume attribute are required for join
  const make=(id,value,kind='ok')=>({id,variantParentId:'parent',source:{ozon_variant:{axis:'volume',axis_label:'容量',value,family_key:'PDD-FLASK',notes:''}},draft:{description_category_id:123,type_id:456,attributes:kind==='ok'?[{id:9048,values:[{value:'Фляга туристическая F1'}]},{id:52,values:[{value}]}]:[] }});
  const p=make('a','250 ml'),q=make('b','500 ml');
  assert.deepEqual(validateOzonVariantGroup(p,[p,q],['a','b'],attrs),[]);
+ const branded={mode:'no_brand',attribute_id:85,dictionary_value_id:126745801};
+ p.contentReview={brand:{...branded,product_unbranded:false}};q.contentReview={brand:{...branded,product_unbranded:null}};
+ assert.deepEqual(validateOzonVariantGroup(p,[p,q],['a','b'],attrs),[],'legacy physical-brand metadata is not a grouping gate');
  assert.deepEqual(validateOzonVariantGroup(p,[p],['a'],attrs),[],'single SKU can be listed standalone without implying multiple variants');
  assert.ok(validateOzonVariantGroup(p,[p,q],['a'],attrs).some(x=>x.includes('整组')));
  assert.ok(validateOzonVariantGroup(p,[p,q],['a','b'],[]).some(x=>x.includes('实时')));

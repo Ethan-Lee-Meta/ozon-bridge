@@ -735,3 +735,15 @@ test('HTTP + MOCK no-brand preflight accepts unknown physical branding and no pa
   assert.ok(check.data.validationToken,check.text);
   assert.equal(context.ozonMock.calls.filter(c=>c.route==='/v3/product/import').length,0);
 });
+
+
+test('HTTP + MOCK brand preflight searches a dictionary value missing from the first page',async t=>{
+  const context=await fixture(t,{
+    '/v1/description-category/attribute/values':()=>mockResponse({result:[{id:123,value:'Other'}],has_next:true}),
+    '/v1/description-category/attribute/values/search':()=>mockResponse({result:[{id:999,value:'Нет бренда'}]})
+  });
+  const {ids}=await prepared(context);const check=await context.request('/api/ozon/validate',{method:'POST',body:{ids}});
+  assert.ok(check.data.validationToken,check.text);
+  assert.equal(context.ozonMock.calls.filter(x=>x.route==='/v1/description-category/attribute/values').length,1);
+  assert.equal(context.ozonMock.calls.filter(x=>x.route.endsWith('/values/search')).length,1);
+});

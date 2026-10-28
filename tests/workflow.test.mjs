@@ -592,3 +592,13 @@ test('new AI handoff removes physical-brand verification while retaining actual 
   assert.match(brief.decisions.brand,/Physical item\/packaging verification is not required/);
   assert.match(prompt,/字典/);assert.match(prompt,/逐张/);
 });
+
+
+test('REAL API regression: price_sent with explicit selling status, approved review and stock is on sale',()=>{
+  const item={statuses:{status:'price_sent',status_name:'Продается',moderate_status:'approved',validation_status:'success',is_created:true},stocks:{has_stock:true},visibility_details:{has_price:true},errors:[]};
+  assert.equal(publicationSummary(item).stage,'on_sale');
+  assert.equal(publicationSummary({...item,statuses:{...item.statuses,status_name:'Готов к продаже'}}).stage,'pending_verification');
+  assert.equal(publicationSummary({...item,statuses:{...item.statuses,is_created:false},stocks:{has_stock:false}}).stage,'pending_verification');
+  assert.equal(publicationSummary({...item,visibility_details:{has_price:false}}).stage,'pending_verification');
+  assert.equal(publicationSummary({...item,statuses:{...item.statuses,moderate_status:'pending'}}).stage,'pending_verification');
+});

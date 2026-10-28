@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  requestOzon, getCategoryTree, getAttributes, getAttributeValues,
+  requestOzon, getCategoryTree, getAttributes, getAttributeValues, searchAttributeValues, getWarehouses,
   importProducts, getImportInfo, testConnection, validateDraft, isPublicImageUrl,
 } from '../lib/ozon.mjs';
 
@@ -354,4 +354,15 @@ test('draft: more than 15 images produces a Seller API compatibility warning', (
   const input={...draft(),images:Array.from({length:16},(_,i)=>`https://images.vendor.com/photo-${i}.jpg`)};
   const checked=validateDraft(input,{requiredAttributes:metadata});
   assert.ok(checked.warnings.some(w=>w.includes('超过15张发布图片')));
+});
+
+
+test('MOCK: current warehouse v2 and bounded dictionary search never use the retired warehouse route',async()=>{
+  const calls=[];const options={fetchImpl:async(url,init)=>{calls.push({route:new URL(url).pathname,body:JSON.parse(init.body)});return response({result:[]});}};
+  await getWarehouses(credentials,options);
+  await searchAttributeValues(credentials,{description_category_id:123,type_id:456,attribute_id:85,value:'Нет бренда'},options);
+  assert.equal(calls[0].route,'/v2/warehouse/list');assert.deepEqual(calls[0].body,{limit:100,offset:0});
+  assert.equal(calls[1].route,'/v1/description-category/attribute/values/search');assert.equal(calls[1].body.value,'Нет бренда');
+  await assert.rejects(searchAttributeValues(credentials,{description_category_id:123,type_id:456,attribute_id:85,value:'x'},options),/搜索/);
+  assert.equal(calls.length,2);
 });

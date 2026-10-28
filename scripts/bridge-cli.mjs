@@ -2,6 +2,7 @@
 import path from 'node:path';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
+import { publicationSummary } from '../lib/publication.mjs';
 import { auditLiveTargets } from '../lib/live-acceptance.mjs';
 
 export const BRIDGE_ORIGIN = 'http://127.0.0.1:47831';
@@ -171,10 +172,14 @@ export async function runBridgeCli(argv, { fetchImpl = globalThis.fetch, output 
       output({parent_id:result.parent_id,created:result.created||[],reused:result.reused||[],note:'仅创建本机子 SKU，尚未开始转换或 Ozon 发布。'});break;
     }
     case 'prompt': output(await request('/api/prompts',{method:'POST',body:await fromFile()})); break;
-    case 'publication-status': output(await request(`/api/products/${id()}/publication-status`,{method:'POST',body:{}})); break;
+    case 'publication-status': { const result=await request(`/api/products/${id()}/publication-status`,{method:'POST',body:{}}); output(result.raw?{summary:publicationSummary(result.raw),images:result.raw.images||[],primary_image:result.raw.primary_image||[]}:result); break; }
     case 'media-config': output(await request('/api/media-config',{method:'POST',body:await fromFile()})); break;
     case 'stock-reconcile': if(options.confirm!=='VERIFIED')throw new Error('后台核对后使用 --confirm VERIFIED。'); else output(await request(`/api/products/${id()}/stock-reconcile`,{method:'POST',body:{...await fromFile(),confirm:'VERIFIED'}})); break;
-    case 'warehouses': output(await request('/api/ozon/warehouses',{method:'POST',body:{}})); break;
+    case 'warehouses': {
+      const data=await request('/api/ozon/warehouses',{method:'POST',body:{}});
+      const rows=Array.isArray(data.warehouses)?data.warehouses:Array.isArray(data.result)?data.result:[];
+      output({warehouses:rows.map(w=>({warehouse_id:w.warehouse_id,name:w.name,status:w.status,warehouse_type:w.warehouse_type||null})),has_next:Boolean(data.has_next),...(data.has_next?{cursor:data.cursor||null}: {})});break;
+    }
     case 'stock': if(options.confirm!=='STOCK')throw new Error('实际修改库存需要 --confirm STOCK。'); else output(await request(`/api/products/${id()}/stock`,{method:'POST',body:{warehouse_id:Number(options.warehouse),stock:Number(options.stock)}})); break;
     case 'list': { const state = await request('/api/state'); output({ products: state.products.map(summary) }); break; }
     case 'acceptance': {

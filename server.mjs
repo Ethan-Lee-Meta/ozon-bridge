@@ -271,6 +271,11 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
                 values.push(...response.result);
                 if (response.result.some(value => value.id === brand.dictionary_value_id)) break;
                 if (!response.has_next) break;
+                if(page===0){
+                  const searched=await ozon.searchAttributeValues(credentials(),{...d,attribute_id:brand.attribute_id,value:brand.value,limit:100},ozonOptions);
+                  values.push(...searched.result);
+                  if(searched.result.some(value=>value.id===brand.dictionary_value_id))break;
+                }
                 const next = Number(response.result.at(-1)?.id);
                 if (!Number.isSafeInteger(next) || next <= last || page === 9) throw new InputError('品牌字典分页未完成，不能确认无品牌值。');
                 last = next;
@@ -832,7 +837,7 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
         validations.clear(); json(res, { saved: true, hasApiKey: Boolean(apiKey), note: 'Api-Key 仅保存在当前进程内存，关闭软件即清除。' }); return;
       }
       if (route === '/api/ozon/test' && req.method === 'POST') { await readJson(req); requireKey(); json(res, await ozon.testConnection(credentials(), ozonOptions)); return; }
-      if (route === '/api/ozon/warehouses' && req.method === 'POST') { await readJson(req); requireKey(); json(res, await ozon.requestOzon('/v1/warehouse/list', {}, credentials(), ozonOptions)); return; }
+      if (route === '/api/ozon/warehouses' && req.method === 'POST') { await readJson(req); requireKey(); json(res, await ozon.getWarehouses(credentials(),ozonOptions)); return; }
       match = route.match(/^\/api\/products\/([a-zA-Z0-9-]+)\/(publication-status|stock|stock-reconcile)$/);
       if (match && req.method === 'POST') {
         const data = await readJson(req); requireKey(); const product = find(store.snapshot().products, match[1]);
@@ -873,6 +878,7 @@ export async function createApp({ directory = path.join(ROOT, 'data'), port = 47
         await store.transact(state => { state.categories[`${Number(data.description_category_id)}:${Number(data.type_id)}`] = { description_category_id: Number(data.description_category_id), type_id: Number(data.type_id), fetchedAt: now(), attributes: result.result }; });
         json(res, result); return;
       }
+      if (route === '/api/ozon/attribute-values/search' && req.method === 'POST') { const data=await readJson(req); requireKey(); json(res,await ozon.searchAttributeValues(credentials(),data,ozonOptions)); return; }
       if (route === '/api/ozon/attribute-values' && req.method === 'POST') { const data = await readJson(req); requireKey(); json(res, await ozon.getAttributeValues(credentials(), data, ozonOptions)); return; }
       if (route === '/api/ozon/validate' && req.method === 'POST') { const { ids } = await readJson(req); json(res, await validate(ids)); return; }
       if (route === '/api/ozon/submit' && req.method === 'POST') {

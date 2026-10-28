@@ -209,3 +209,19 @@ test('CLI task uses one small endpoint and accepts human product numbers',async(
   assert.deepEqual(mock.calls.map(x=>x.route),['/api/products/0011/agent-task']);
   assert.equal(out[0].phase,'convert');
 });
+
+
+test('CLI current warehouse response is compact and omits addresses, phones and yearly timetables',async()=>{
+  const mock=mocked(route=>route==='/api/state'?state:{warehouses:[{warehouse_id:123,name:'Warehouse',status:'created',warehouse_type:'rfbs',phone:'private-phone',address_info:{address:'private-address'},timetable:{working_hours:Array(365).fill('detail')}}],has_next:false}),out=[];
+  await runBridgeCli(['warehouses'],{...mock,output:x=>out.push(x)});
+  assert.equal(out[0].warehouses[0].warehouse_id,123);assert.equal(out[0].warehouses[0].warehouse_type,'rfbs');
+  assert.equal(JSON.stringify(out).includes('private-'),false);assert.ok(JSON.stringify(out).length<250);
+});
+
+
+test('CLI publication-status recognizes the actual Ozon selling response without dumping unrelated raw metadata',async()=>{
+  const raw={id:987,offer_id:'SKU',statuses:{status:'price_sent',status_name:'Продается',moderate_status:'approved',validation_status:'success',is_created:true},stocks:{has_stock:true},visibility_details:{has_price:true},images:['https://ir-1.ozone.ru/a.jpg'],private_metadata:'omit-this'};
+  const mock=mocked(route=>route==='/api/state'?state:{summary:{stage:'pending_verification'},raw}),out=[];
+  await runBridgeCli(['publication-status','--id','product-01'],{...mock,output:x=>out.push(x)});
+  assert.equal(out[0].summary.stage,'on_sale');assert.equal(out[0].images.length,1);assert.equal(JSON.stringify(out).includes('omit-this'),false);
+});

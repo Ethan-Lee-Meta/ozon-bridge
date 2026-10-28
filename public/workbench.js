@@ -159,6 +159,11 @@ export function renderWorkbench(state,wf={}) {
   ${renderActivity(wf)}
   <div class="wb-bottom-note">软件下载、打包、上传和本机 OCR 不调用模型；Codex 阅读、检查、转换和生成图片会消耗用量。</div>`;
 }
+export function platformVerifiedOnSale(product){
+  if(product.publication?.summary?.stage==='on_sale')return true;
+  const raw=product.publication?.raw,status=raw?.statuses;
+  return Boolean(raw&&!raw.is_archived&&!raw.errors?.length&&!status?.status_failed&&status?.status==='price_sent'&&/^прода[её]тся$/iu.test(String(status.status_name||'').trim())&&status.moderate_status==='approved'&&status.validation_status==='success'&&status.is_created===true&&raw.visibility_details?.has_price===true&&raw.stocks?.has_stock===true);
+}
 function productCard(p,wf,allProducts=[]){
   const parent=allProducts.find(item=>item.id===p.variantParentId);
   const childCount=p.variantSourceOnly?allProducts.filter(item=>item.variantParentId===p.id).length:0;
@@ -177,7 +182,7 @@ function productCard(p,wf,allProducts=[]){
   const problems=(p.errors||[]).map(message=>({kind:'error',raw:typeof message==='string'?message:JSON.stringify(message)}));
   const missing=(p.draft?.missing_fields||[]).map(message=>({kind:'missing',...classifyMissingField(message)}));
   const issueCount=problems.length+missing.length;
-  const phase=p.publication?.summary?.stage==='on_sale'?'平台已核验可售':stages[p.status]||'待处理';
+  const phase=platformVerifiedOnSale(p)?'平台已核验可售':stages[p.status]||'待处理';
   return `<article class="wb-product"><div class="wb-product-top"><div class="wb-cover">${image?`<img src="${esc(image)}" alt="${converted?'俄语转换图预览':'商品原图'}" loading="lazy" referrerpolicy="no-referrer">`:'<span>暂无图片</span>'}</div><div class="wb-product-intro"><span class="wb-badge ${p.sample?'sample':''}">${p.sample?'示例 · 不会真实发布':esc(phase)}</span><span class="wb-product-number">${esc(productLabel(p))}</span>${parent?`<span class="wb-variant-family">同组：${esc(productLabel(parent))}</span>`:p.variantSourceOnly?`<span class="wb-variant-family">已选 ${childCount} 个独立销售规格</span>`:''}<h3>${esc(p.source?.title||'未命名商品')}</h3>${p.draft?.name?`<p class="wb-russian">${esc(p.draft.name)}</p>`:''}<p class="wb-product-variant">${esc(selectedVariantText(p))}</p><p class="wb-product-count">${p.source?.images?.length||0} 张候选原图 <i>·</i> ${p.imageText?.records?.length||0} 张已有识别记录${p.convertedImages?.length?` <i>·</i> ${p.convertedImages.length} 张转换成品图`:""}</p></div></div>
   ${busy?`<div class="wb-progress"><span class="spinner"></span>${esc(busy.message)}</div>`:''}${issueCount?`<details class="wb-issues"><summary>${issueCount} 项需要处理 · 按阶段查看修复入口</summary><div class="wb-issues-note">这是草稿待补资料，不等于 Ozon 平台报错。修复后需重新检查草稿，不能仅删除提示文字。</div><ul>${problems.map(item=>`<li class="wb-issue"><strong>程序提示</strong><p>${esc(item.raw)}</p></li>`).join('')}${missing.map(item=>`<li class="wb-issue"><strong>${esc(item.stage)}</strong><p class="wb-issue-description">${esc(item.raw)}</p><p class="wb-issue-guidance">${esc(item.hint)}</p>${issueAction(item,p.id)}</li>`).join('')}</ul></details>`:''}
   <div class="wb-product-actions">${!published&&!p.variantParentId&&!chooseFirst?btn('variant','调整销售规格',p.id,'secondary'):''}${busy?'<button class="button primary" disabled>任务进行中…</button>':main}${p.variantSourceOnly?'<span class="wb-sku-footnote">货源母商品（不发布）</span>':''}<button class="button secondary" data-action="view-materials" data-id="${esc(p.id)}">查看全部资料</button><button class="row-link" data-action="download-source-package" data-id="${esc(p.id)}">下载 ZIP ↓</button></div>
