@@ -4,9 +4,9 @@
 
 无论拼多多商品标题或供应商页面标注哪个品牌，Ozon 发布文案与图片都不沿用商品自身品牌；兼容车型或设备品牌可在有依据时准确说明。原始品牌证据保留本机，来源网页的品牌不直接证明实际发货规格带品牌。
 
-新商品默认使用 `brand.mode="no_brand"`，核实所选实物、包装及供应商记录确实无品牌后，使用 Ozon 当前类目真实的“Нет бренда/Без бренда”品牌字典值，ID必须实时查询，不能硬编码。`product_unbranded` 真实记录实物核查结果，仅在确实无品牌时为 `true`；有品牌或未知时为 `false/null`，不得通过去 Logo 虚报无品牌。
+品牌按 Ozon 发布属性处理：使用当前类目真实的“Нет бренда/Без бренда”字典值，brand.mode=no_brand，ID与标签必须实时核实并与草稿精确匹配。无需确认实物或包装是否无品牌，也不因来源标注品牌或缺少实物核查记录而阻断。product_unbranded/evidence 仅为历史兼容元数据，不参与发布准入；未知保持 null，不补造实物核验结论。
 
-旧 `omit_brand` 模式只为历史记录保留兼容，不再作为默认。无品牌字典未查到、实物有品牌或证据不足时保留阻断项，不因拼多多页面标题有品牌就直接要求更换货源，其他可核实内容继续转换。
+旧 omit_brand 仅为历史记录保留兼容，当前要求明确填写 Ozon 无品牌属性。无品牌字典未取得或与草稿不匹配时保留阻断，其他可核实内容继续转换。
 
 
 **完整包模式 · 提示词版本2026-10-18.2：** 先读取同目录 [CODEX-WORKFLOW.md](CODEX-WORKFLOW.md) 和 [BRIDGE-CLI.md](BRIDGE-CLI.md)。完整ZIP以product-source-bundle.json/manifest和图片目录输入，默认输出含修改图、审核、定价与备注的ozon-conversion-bundle.json。下方旧分拆格式继续兼容；完整包模式下由同一JSON一次交付，不能只交文案。软件界面可直接展开、复制这份提示词及完整包执行要求。
@@ -69,7 +69,7 @@
 
 ## 3. 写俄语内容
 
-先核实实际发货 SKU 是否无品牌，不因拼多多网页品牌直接更换货源；不能靠移除logo把带品牌实物任意改无品牌。无品牌审核另记product_unbranded=true和实际evidence，未知保持null并阻断；不满足时更换合适来源/规格，不宣称无依据OEM/原厂/授权。每款一版自然俄语标题/描述，说明已核实规格、用途和包含物。发布文案、属性、图片无水印、无关品牌、店名、平台信息、牌照区域（包括空白牌）、发货/到货时效、包邮、无理由/免费退货及不能兑现的售后承诺；不写联系方式、返现或未经验证的性能/认证。清理营销承诺不影响买家法定权益。
+品牌只核对 Ozon 属性是否明确填写当前类目真实无品牌字典值，不要求实物与包装无品牌证明；product_unbranded/evidence 为兼容元数据，不参与发布拦截，未知保持null。来源品牌只留本机，不宣称无依据OEM/原厂/授权。每款一版自然俄语标题/描述，说明已核实规格、用途和包含物。发布文案、属性、图片无水印、无关品牌、店名、平台信息、牌照区域（包括空白牌）、发货/到货时效、包邮、无理由/免费退货及不能兑现的售后承诺；不写联系方式、返现或未经验证的性能/认证。清理营销承诺不影响买家法定权益。
 
 Geely Monjaro / KX11 允许作为有依据的车型适配名，用“совместимо с/для”说明适配；不能把车型/车厂填为商品品牌，也不能宣称原厂。不得把兼容名的例外扩展为保留无关竞品品牌。标题不堆砌关键词，不把包装估算值写成本体规格或性能。
 
@@ -117,7 +117,7 @@ Geely Monjaro / KX11 允许作为有依据的车型适配名，用“совме�
 
 ## 6. 复核、交接和简短报告
 
-保存ozon-conversion.json、conversion-notes.md、content-review.json及逐商品pricing输入/报告。审核严格按当前导出Schema和Skill的references/content-review.md，绑定id/source_hash、draft_sha256、真实无品牌字典及实物无品牌依据、market/fitment审核、每张最终图URL/实际字节sha256/视觉状态/六项标记。未审pending/null，只有实际检查通过才passed/false；通过记录的findings为空，正面观察放notes。
+保存ozon-conversion.json、conversion-notes.md、content-review.json及逐商品pricing输入/报告。审核严格按当前导出Schema和Skill的references/content-review.md，绑定id/source_hash、draft_sha256、Ozon 真实无品牌属性及字典匹配、market/fitment审核、每张最终图URL/实际字节sha256/视觉状态/六项标记。未审pending/null，只有实际检查通过才passed/false；通过记录的findings为空，正面观察放notes。
 
 market/fitment各为{status,checked_at,context_sha256,findings}。俄罗斯市场审核passed；汽车适配passed，普通商品not_applicable。context_sha256取本批listing_context_sha256或lib/listing-context.mjs的listingContextSha256；仅摘要product_type/procurement/market/fitment，不直接hash整个导出文件。六图标记为watermark/other_brand/shop_platform/shipping_promise/license_plate/return_promise，发布均须false。brand.product_unbranded须true且evidence非空。用lib/content-policy.mjs的draftSha256生成草稿摘要，改动后重审。旧侧车仍能归档，缺新增字段不能通过新版发布，不能补造历史审核。
 

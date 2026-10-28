@@ -4,12 +4,12 @@
 
 无论拼多多商品标题或供应商页面标注哪个品牌，Ozon 发布文案与图片都不沿用商品自身品牌；兼容车型或设备品牌可在有依据时准确说明。原始品牌证据保留本机，来源网页的品牌不直接证明实际发货规格带品牌。
 
-新商品默认使用 `brand.mode="no_brand"`，核实所选实物、包装及供应商记录确实无品牌后，使用 Ozon 当前类目真实的“Нет бренда/Без бренда”品牌字典值，ID必须实时查询，不能硬编码。`product_unbranded` 真实记录实物核查结果，仅在确实无品牌时为 `true`；有品牌或未知时为 `false/null`，不得通过去 Logo 虚报无品牌。
+品牌按 Ozon 发布属性处理：使用当前类目真实的“Нет бренда/Без бренда”字典值，brand.mode=no_brand，ID与标签必须实时核实并与草稿精确匹配。无需确认实物或包装是否无品牌，也不因来源标注品牌或缺少实物核查记录而阻断。product_unbranded/evidence 仅为历史兼容元数据，不参与发布准入；未知保持 null，不补造实物核验结论。
 
-旧 `omit_brand` 模式只为历史记录保留兼容，不再作为默认。无品牌字典未查到、实物有品牌或证据不足时保留阻断项，不因拼多多页面标题有品牌就直接要求更换货源，其他可核实内容继续转换。
+旧 omit_brand 仅为历史记录保留兼容，当前要求明确填写 Ozon 无品牌属性。无品牌字典未取得或与草稿不匹配时保留阻断，其他可核实内容继续转换。
 
 
-每批另存UTF-8 `content-review.json`，它是审核侧车，不是`ozon-conversion`，不放入draft，不作为Ozon商品字段发送。保留原始source、原图和supplemental供应参考素材；清理、编辑和审核只针对最终发布内容。补充图上传成功不代表已经成为可发布图，只有经过清理、最终文件审核和公开URL绑定才能进入发布列表。无品牌用于实际无品牌采购货；仅去掉图片logo不会改变实物品牌，不能将实际品牌货任意改成无品牌。若实际发货规格有品牌或身份无法核实，记录阻断项并核实适用的无品牌规格，不因来源页面品牌直接认定，不宣称无授权OEM、原厂或官方授权。
+每批另存UTF-8 `content-review.json`，它是审核侧车，不是`ozon-conversion`，不放入draft，不作为Ozon商品字段发送。保留原始source、原图和supplemental供应参考素材；清理、编辑和审核只针对最终发布内容。补充图上传成功不代表已经成为可发布图，只有经过清理、最终文件审核和公开URL绑定才能进入发布列表。品牌准入仅核对 Ozon 无品牌属性及最终发布图文，不要求实物和包装无品牌确认；原始品牌证据留在本机，不复制为发布商品品牌，不宣称无授权OEM、原厂或官方授权。
 
 ## 固定发布规则
 
@@ -27,7 +27,7 @@
 |---|---|
 | `id`, `source_hash` | 原商品ID与原64位来源hash |
 | `draft_sha256` | 最终完整draft的SHA256；用`lib/content-policy.mjs`的`draftSha256(draft)`生成，不能复用旧草稿摘要 |
-| `brand` | `{mode:"no_brand",attribute_id,dictionary_value_id,value,dictionary_checked_at,dictionary_source,product_unbranded,evidence}`；ID为当前类目的真实正整数，未查到为null；value为实际无品牌标签；核验时间实际ISO或未查null；source记录实际类目/type/属性查询；product_unbranded未核实时null，确认实物无品牌才true；evidence记所选规格、供应商实物说明/所见包装与商品标识及来源，不能用字典选择代替实物证明 |
+| `brand` | `{mode:"no_brand",attribute_id,dictionary_value_id,value,dictionary_checked_at,dictionary_source,product_unbranded,evidence}`；ID为当前类目的真实正整数，未查到为null；value为实际无品牌标签；核验时间实际ISO或未查null；source记录实际类目/type/属性查询；product_unbranded/evidence 为历史兼容元数据，不作为发布准入条件；未知保持null，不补造实物核验 |
 | `text` | `{status,checked_at,removed_claims,findings}`；status为pending/blocked/passed，时间未审时null；后两项为字符串数组，记录删除内容及仍存在的问题 |
 | `market` | `{status,checked_at,context_sha256,findings}`；俄罗斯市场实际存在和适用性审核，未完成pending，证据不足/不符blocked，实际完成才passed；摘要来自当前listing_context |
 | `fitment` | 同market结构；汽车件需中俄车型和实物适配依据后passed；普通商品固定not_applicable，对应listing_context.fitment=null |
@@ -61,12 +61,12 @@
 
 草稿摘要按`canonicalDraftJson`的规则生成：对象键递归排序、数组顺序保留，再对UTF-8 JSON取SHA256；使用导出的函数避免各批自行实现不同序列化。来源hash、当前draft摘要、图片URL列表/顺序及所审文件字节必须对应。修改标题、描述、属性、图片或其他draft值后重新绑定并复核受影响内容；不能只把旧审核记录的hash换成新值。文件替换或同URL图片字节变化后，旧逐图审核失效。
 
-brand.mode=no_brand只表示目标模式；product_unbranded=true且evidence非空才表达已核实实物无品牌，图标清除本身不是依据。实物未知、不符或字典未取得时记录blocking_issues。draft品牌values同时带真实dictionary_value_id与value标签，和review.brand精确一致。text=passed涵盖当前标题、描述和全部销售属性，不能只审标题。
+brand.mode=no_brand 要求实际草稿中的无品牌属性匹配当前类目字典；不要求 product_unbranded=true 或实物证据。字典未取得或图文仍有品牌时记录blocking_issues。draft品牌values同时带真实dictionary_value_id与value标签，和review.brand精确一致。text=passed涵盖当前标题、描述和全部销售属性，不能只审标题。
 
 market/fitment的context_sha256使用输入listing_context_sha256，或用listingContextSha256对当前上下文计算。仅摘要product_type/procurement/market/fitment，排除外层ID/hash与ozon_reference；不能直接hash整个文件。市场/汽车适配记录verified时须真实核验时间及至少一个真实HTTP/HTTPS来源URL；链接非空不等于证明结论。汽车另核验中俄品牌、车型、代际、起止年款、车身、改款与本件实物，普通商品不填汽车对象。passed审核时间有效、findings为空；普通商品not_applicable的checked_at可null。
 
-最终发布须同时满足：实物无品牌有依据且真实无品牌字典匹配；market=passed，汽车fitment=passed/普通商品not_applicable；完整text=passed；每张图有真实文件hash/时间、visual_status=passed、六项标记全false；publish_ready=true且无blocking_issues；当前来源/草稿/上下文/图片绑定一致。否则保存未完成草稿并阻止最终发布。结构校验、模型自报、正则和HTTP成功不能代替事实或视觉检查。
+最终发布须同时满足：Ozon 品牌属性与真实无品牌字典匹配；market=passed，汽车fitment=passed/普通商品not_applicable；完整text=passed；每张图有真实文件hash/时间、visual_status=passed、六项标记全false；publish_ready=true且无blocking_issues；当前来源/草稿/上下文/图片绑定一致。否则保存未完成草稿并阻止最终发布。结构校验、模型自报、正则和HTTP成功不能代替事实或视觉检查。
 
-v1.0侧车版本号保持不变；旧侧车可以读取/导入归档，缺少market/fitment、实物无品牌依据或两项新图片标记的记录不能通过新版发布检查。不要给历史记录补造核验时间或结论。已导入商品也不会因为升级而重新上传。
+v1.0侧车版本号保持不变；旧侧车可以读取/导入归档，缺少market/fitment、Ozon 无品牌字典核验或两项新图片标记的记录不能通过新版发布检查。不要给历史记录补造核验时间或结论。已导入商品也不会因为升级而重新上传。
 
 软件支持时单独导入该侧车到内容审核入口（`POST /api/content-reviews`），不能上传到转换结果入口。它不创建商品或库存。若运行中的旧版尚无审核入口，保留侧车并更新软件后再提交，不能因此绕过审核。最终Ozon接收、图片处理、审核与可售仍需各自核验。

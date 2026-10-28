@@ -693,7 +693,7 @@ test('HTTP + MOCK legacy omit_brand blocks even when the live category allows om
     assert.equal((await save()).status,200);
     const check=await context.request('/api/ozon/validate',{method:'POST',body:{ids}});
     assert.equal(check.data.validationToken,null,check.text);
-    assert.ok(check.data.results[0].errors.some(e=>e.includes('所有商品实物与包装无品牌')));
+    assert.ok(check.data.results[0].errors.some(e=>e.includes('Ozon 品牌属性明确填写无品牌')));
     assert.equal(context.ozonMock.calls.filter(c=>c.route==='/v1/description-category/attribute/values').length,0);
     if(required)assert.ok(check.data.results[0].errors.some(e=>e.includes('强制填写品牌')));
     else{
@@ -721,5 +721,17 @@ test('HTTP + MOCK legacy brand omission cannot obtain or bypass a publish valida
   assert.equal(check.data.validationToken,null,check.text);
   const submit=await context.request('/api/ozon/submit',{method:'POST',body:{ids,validationToken:'missing',confirmation:'UPLOAD'}});
   assert.equal(submit.status,409,submit.text);
+  assert.equal(context.ozonMock.calls.filter(c=>c.route==='/v3/product/import').length,0);
+});
+
+
+test('HTTP + MOCK no-brand preflight accepts unknown physical branding and no packaging evidence',async t=>{
+  const context=await fixture(t);
+  const {ids}=await prepared(context);
+  const p=(await context.state()).products[0],review=passedReview(p);
+  review.brand.product_unbranded=null;review.brand.evidence='';
+  assert.equal((await context.request('/api/content-reviews',{method:'POST',body:{schema_version:'1.0',kind:'ozon-content-review',products:[review]}})).status,200);
+  const check=await context.request('/api/ozon/validate',{method:'POST',body:{ids}});
+  assert.ok(check.data.validationToken,check.text);
   assert.equal(context.ozonMock.calls.filter(c=>c.route==='/v3/product/import').length,0);
 });

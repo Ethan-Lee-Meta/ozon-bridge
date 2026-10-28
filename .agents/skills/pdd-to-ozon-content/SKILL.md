@@ -9,9 +9,9 @@ description: 将商品桥拼多多批次转换为面向俄罗斯的无品牌 Ozo
 
 无论拼多多商品标题或供应商页面标注哪个品牌，Ozon 发布文案与图片都不沿用商品自身品牌；兼容车型或设备品牌可在有依据时准确说明。原始品牌证据保留本机，来源网页的品牌不直接证明实际发货规格带品牌。
 
-新商品默认使用 `brand.mode="no_brand"`，核实所选实物、包装及供应商记录确实无品牌后，使用 Ozon 当前类目真实的“Нет бренда/Без бренда”品牌字典值，ID必须实时查询，不能硬编码。`product_unbranded` 真实记录实物核查结果，仅在确实无品牌时为 `true`；有品牌或未知时为 `false/null`，不得通过去 Logo 虚报无品牌。
+品牌按 Ozon 发布属性处理：使用当前类目真实的“Нет бренда/Без бренда”字典值，brand.mode=no_brand，ID与标签必须实时核实并与草稿精确匹配。无需确认实物或包装是否无品牌，也不因来源标注品牌或缺少实物核查记录而阻断。product_unbranded/evidence 仅为历史兼容元数据，不参与发布准入；未知保持 null，不补造实物核验结论。
 
-旧 `omit_brand` 模式只为历史记录保留兼容，不再作为默认。无品牌字典未查到、实物有品牌或证据不足时保留阻断项，不因拼多多页面标题有品牌就直接要求更换货源，其他可核实内容继续转换。
+旧 omit_brand 仅为历史记录保留兼容，当前要求明确填写 Ozon 无品牌属性。无品牌字典未取得或与草稿不匹配时保留阻断，其他可核实内容继续转换。
 
 
 完整商品包任务先读商品桥根目录 [CODEX-WORKFLOW.md](../../../CODEX-WORKFLOW.md) 和 [BRIDGE-CLI.md](../../../BRIDGE-CLI.md)。手动/自动共用一个软件契约，图片识字以原文、校正、摘要和实际方法留证；默认交付包含修改后图片二进制、draft、审核、可复算定价和notes的ozon-conversion-bundle.json。图片未托管时明确待处理，不能将本机路径冒充Seller API图片。旧单独conversion/审核/定价格式继续兼容。
@@ -34,7 +34,7 @@ description: 将商品桥拼多多批次转换为面向俄罗斯的无品牌 Ozo
 - 每款先确认所选规格、包含物、材质和用途。页面多规格未选定时，加入 `missing_fields`，不拼接不同 SKU 的尺寸、容量或配件。原始source/原图可以保留品牌与店铺信息，发布清理不改来源或hash。
 - 只查看必要的 `local_images`，通常先主图和参数图；出现矛盾时再补看。看图得到本体尺寸或净重后，仍需判断是否另有包装数据。
 - 按 [内容与格式规则](references/content-and-format.md) 写一版无品牌俄语标题与介绍；品牌属性选当前真实类目“Нет бренда/Без бренда”字典ID，查不到留缺失项，不能硬编码。Geely Monjaro/KX11只作有依据的车型适配，不填为商品品牌或宣称原厂。未经验证的温度范围、镍材质、绝无风噪和胶带品牌等去掉。
-- 不因拼多多网页品牌就认定实物品牌；只有所选实物确认无品牌才可选择 Ozon 无品牌字典，不能仅去掉图片 logo 就把带品牌实物任意改为无品牌；品牌审核另记 product_unbranded 与真实 evidence。允许有依据的具体兼容品牌/型号文字，例如“для Dreame L10 Pro”，不宣称原厂、OEM 或授权。
+- Ozon 品牌属性填写当前类目真实无品牌字典值；无需确认实物与包装无品牌，product_unbranded/evidence 不参与发布拦截。允许有依据的具体兼容品牌/型号文字，例如“для Dreame L10 Pro”，不宣称原厂、OEM 或授权。
 - 所有最终图片、标题、描述和销售属性清除水印、无关品牌、店名、平台信息、发货/到货时效、包邮、无理由/免费退货及不能兑现的售后承诺；车辆可识别徽标及完整牌照区域（含空白牌）须处理。删除营销承诺不影响买家法定权益。按 [内容审核与侧车格式](references/content-review.md) 逐张打开最终图片复核；编辑后及托管转码后重看，保留真实结构。OCR/正则不能证明图片清洁，未审/未通过/审核失效阻止发布。
 - 缺少包装数据、存在冲突，或需要补齐依据时，读取 [包装查询与估算规则](references/packaging.md)。包装查询、同款对比、估算和记录均在本任务完成。按 `package_estimation` 决定是否允许估算；启用时不因缺少供应商数据就停止全部转换。
 - 本项目已授权默认目标净利率25%（净利润/实际售价，不是成本加价25%），缺失费用可有依据地保守估算并标 `estimated:true`。未知费用不可静默记0；明确无此项才记0并说明。采购价只作成本，不直接当售价。不同商品独立测算，不沿用本次某商品价格或未确认币种。
@@ -47,7 +47,7 @@ description: 将商品桥拼多多批次转换为面向俄罗斯的无品牌 Ozo
 
 1. 保存 UTF-8 `ozon-conversion.json`，无 Markdown 围栏、注释或解释段。未知数值保留对应键填 `null`，未知字符串按 Schema 填空串，在 `missing_fields` 解释。不要额外添加 `research`、`sources`、`confidence` 等自定义 draft 键。
 2. 每项已填写（非 null）的包装值写入 `parameter_evidence`：`kind/value/basis/confidence`，补充可核验 `source_urls` 和合理 `range`。未知字段不创建证据条目，复用草稿时删除该字段遗留证据。`value` 与 draft 相等，单位沿用 `dimension_unit/weight_unit`。填好的估算字段不再标成缺失，但必须保持估算标签。
-3. 按 [复核记录模板](references/review-notes.md) 写 conversion-notes.md。另存 content-review.json，记录实物无品牌依据、真实字典、market/fitment 审核和六项逐图标记，绑定当前 source_hash、draft_sha256、listing_context_sha256 及最终图片字节。用 lib/content-policy.mjs 的 draftSha256 和 lib/listing-context.mjs 的 listingContextSha256 生成摘要；修改后重新审核。审核 JSON 独立导入，所有侧车不混入 draft/Ozon 字段。历史已导入记录只补本地追溯，不用重新导入转换或改 hash 触发二次发布；本 Skill 不修改已售商品。
+3. 按 [复核记录模板](references/review-notes.md) 写 conversion-notes.md。另存 content-review.json，记录 Ozon 无品牌属性及真实字典、market/fitment 审核和六项逐图标记，绑定当前 source_hash、draft_sha256、listing_context_sha256 及最终图片字节。用 lib/content-policy.mjs 的 draftSha256 和 lib/listing-context.mjs 的 listingContextSha256 生成摘要；修改后重新审核。审核 JSON 独立导入，所有侧车不混入 draft/Ozon 字段。历史已导入记录只补本地追溯，不用重新导入转换或改 hash 触发二次发布；本 Skill 不修改已售商品。
 4. 执行 `node "辅助脚本路径" validate --input "输入路径" --result "结果路径"`。修复结构、ID、哈希和证据不一致问题。可导入与可上传是不同结果：真实未决事项留在 `missing_fields`，不为了通过校验编造值。该离线检查不证明平台实时字典、图片拉取或审核成功。
 5. 最后只报告处理数量、包装/费用估算项、剩余事项、结果文件链接和校验状态。不得将整份 JSON、图片 URL 列表、页面 HTML 或密钥贴进聊天。
 

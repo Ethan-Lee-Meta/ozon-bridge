@@ -199,14 +199,14 @@ test('selected SKU bundle excludes other SKU imagery but retains provenance and 
 });
 
 
-test('REAL #0009 brand claim is kept as unresolved supplier evidence, not silently stripped',async t=>{
+test('REAL #0009 supplier brand stays traceable without a physical-brand publish gate',async t=>{
   const {directory,p}=await sourceFixture(t);
   p.source=normalizeSource({...p.source,title:'【亚特】家用电动扫雪机',specs:['品牌: YAT/亚特','产地: 中国大陆','材质: 铜']});
   p.sourceHash=sourceHash(p.source);
   const built=await buildSourceBundle(p,{directory});
   assert.equal(built.manifest.evidence.source_brand.status,'source_mentions_brand');
   assert.equal(built.manifest.evidence.source_brand.value,'YAT/亚特');
-  assert.ok(built.manifest.warnings.some(w=>w.includes('实物和包装')));
+  assert.ok(built.manifest.warnings.some(w=>w.includes('不要求实物与包装无品牌证明')));
   assert.ok(built.jsonPackage.content_markdown.includes('来源品牌参数：YAT/亚特'));
   assert.equal(built.manifest.evidence.publication_ready,false);
 });

@@ -579,3 +579,16 @@ test('automatic conversion rejects an unchosen multi-model source before any mod
   assert.equal((await f.request(`/api/products/${p.id}/codex`,{mode:'automatic'})).status,409);
   assert.equal(calls,0);assert.equal(f.app.store.state.jobs.length,0);
 });
+
+
+test('new AI handoff removes physical-brand verification while retaining actual Ozon dictionary and image rules',async t=>{
+  const f=await fixture(t),p=await f.capture();
+  const result=(await f.request(`/api/products/${p.id}/codex`,{mode:'manual'})).data;
+  const folder=path.dirname(result.batch.inputPath);
+  const prompt=await readFile(path.join(folder,'CODEX-TASK.md'),'utf8');
+  const brief=JSON.parse(await readFile(path.join(folder,'AI-INPUT.json'),'utf8'));
+  assert.match(prompt,/不要求实物或包装无品牌证明/);
+  assert.doesNotMatch(prompt,/只有确认实际销售商品无品牌|品牌必须核实实物/);
+  assert.match(brief.decisions.brand,/Physical item\/packaging verification is not required/);
+  assert.match(prompt,/字典/);assert.match(prompt,/逐张/);
+});

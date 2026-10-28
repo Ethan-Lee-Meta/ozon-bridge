@@ -54,13 +54,13 @@ Codex 先确认单件或套装规格，再查本商品包装数据、同款或�
 
 ## 所有商品的固定发布内容规则
 
-拼多多页面标注的品牌不直接决定实际发货 SKU；先核实**实际所售商品无品牌**，再按当前类目无品牌字典发布，不能靠去logo把带品牌实物任意改无品牌。审核brand.product_unbranded=true及evidence记录实际依据，选中“Нет бренда”只证明属性选择，不证明实物。允许有据的具体兼容品牌/型号文字，不能宣称无依据OEM/原厂/官方授权。发布图文清除水印、无关品牌、店名、平台、车牌（含空白号牌）、发货/到货时效、包邮、无理由/免费退货和不能兑现的售后承诺。原source、原图和本地研究保留真实来源，不篡改hash。删除营销承诺不影响买家法定权益。
+Ozon 品牌属性使用当前类目的真实无品牌字典值，不需要确认实物及包装无品牌。product_unbranded/evidence 保留兼容但不参与发布校验，未知保持 null。允许有据的具体兼容品牌/型号文字，不能宣称无依据OEM/原厂/官方授权。发布图文清除水印、无关品牌、店名、平台、车牌（含空白号牌）、发货/到货时效、包邮、无理由/免费退货和不能兑现的售后承诺。原source、原图和本地研究保留真实来源，不篡改hash。删除营销承诺不影响买家法定权益。
 
 商品品牌属性只选择当前真实类目字典返回的“Нет бренда / Без бренда”及其真实 ID；查不到就保留缺失项，不能硬编码通用属性/字典 ID 或写成其他品牌。Geely Monjaro / KX11 可作为有依据的车型适配信息，例如“适配/совместимо с”，不能填为商品品牌、添加原厂/官方授权说法。未经验证的 −50…80°C、镍材质、高速绝无风噪、胶带品牌等不进入发布内容。
 
 每张最终图片实际打开复核，OCR/正则只辅助。车辆徽标和牌照区须处理，编辑保留真实结构，编辑/裁切/托管转码后重看并对最终字节取SHA256。当前官方图文摘要及本店更严格规则见[RUSSIA-LISTING-RULES.md](RUSSIA-LISTING-RULES.md)，不要把生成的安装效果称为真实实拍或凭其证明适配。
 
-content-review.json记录实物无品牌依据、字典、text、market/fitment、每张图最终URL/字节SHA256/六项标记及阻断项，绑定来源、草稿和发布上下文。市场需passed；汽车适配需passed，普通商品not_applicable。六标记watermark/other_brand/shop_platform/shipping_promise/license_plate/return_promise只有实际确认没有才false。旧侧车仍可读取，缺新增审核不能通过新版发布。详见[审核契约](.agents/skills/pdd-to-ozon-content/references/content-review.md)。审核JSON独立导入，不塞draft或转换入口；JSON/下载/可访问URL不代表内容通过。
+content-review.json记录 Ozon 无品牌属性与字典核验、text、market/fitment、每张图最终URL/字节SHA256/六项标记及阻断项，绑定来源、草稿和发布上下文。市场需passed；汽车适配需passed，普通商品not_applicable。六标记watermark/other_brand/shop_platform/shipping_promise/license_plate/return_promise只有实际确认没有才false。旧侧车仍可读取，缺新增审核不能通过新版发布。详见[审核契约](.agents/skills/pdd-to-ozon-content/references/content-review.md)。审核JSON独立导入，不塞draft或转换入口；JSON/下载/可访问URL不代表内容通过。
 
 ## 默认定价与库存规则
 

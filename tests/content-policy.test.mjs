@@ -79,7 +79,7 @@ test('review: true no-brand ID and label must match the current live category di
   assert.equal(validateContentReview(approved(duplicate), duplicate).valid, false);
 });
 
-test('review: actual goods must be verified unbranded independently of the dictionary selection', () => {
+test('review: physical-brand metadata is optional and does not gate a valid Ozon no-brand listing', () => {
   const p = product(), record = approved(p);
   for (const patch of [{ product_unbranded: false }, { product_unbranded: null }, { product_unbranded: undefined }, { evidence: '' }, { evidence: '  ' }]) {
     const brand = { ...record.brand, ...patch };
@@ -87,12 +87,12 @@ test('review: actual goods must be verified unbranded independently of the dicti
     const review = { ...record, brand };
     validateContentReviewEnvelope({ schema_version: '1.0', kind: 'ozon-content-review', products: [review] });
     const result = validateContentReview(review, p, { attributes: META, brandDictionaryValues: DICT });
-    assert.equal(result.valid, false);
-    assert.ok(result.errors.some(message => message.includes('实物无品牌')));
+    assert.equal(result.valid, true,JSON.stringify(result));
+    assert.equal(result.errors.some(message => message.includes('实物无品牌')),false);
   }
 });
 
-test('review: legacy sidecars remain readable but need new context, physical-brand and plate/return checks before publication', () => {
+test('review: legacy sidecars remain readable but still need context and plate/return checks before publication', () => {
   const p = product(), legacy = approved(p);
   delete legacy.market; delete legacy.fitment;
   delete legacy.brand.product_unbranded; delete legacy.brand.evidence;
@@ -102,7 +102,7 @@ test('review: legacy sidecars remain readable but need new context, physical-bra
   const result = validateContentReview(legacy, p);
   assert.equal(result.valid, false);
   assert.ok(result.errors.some(message => message.includes('俄罗斯市场')));
-  assert.ok(result.errors.some(message => message.includes('实物无品牌')));
+  assert.equal(result.errors.some(message => message.includes('实物无品牌')),false);
   assert.ok(result.errors.some(message => message.includes('车牌')));
 });
 
@@ -174,7 +174,7 @@ test('legacy omit_brand stays readable but cannot satisfy the unbranded-only pub
   const r=approved(p);
   r.brand={mode:'omit_brand',product_unbranded:false,evidence:'原始货源有品牌；按用户要求仅清理发布内容，来源证据留本机。',attribute_id:null,dictionary_value_id:null,value:'',dictionary_checked_at:null,dictionary_source:''};
   assert.equal(validateContentReview(r,p,{attributes:META}).valid,false);
-  assert.ok(validateContentReview(r,p,{attributes:META}).errors.some(e=>e.includes('所有商品实物与包装无品牌')));
+  assert.ok(validateContentReview(r,p,{attributes:META}).errors.some(e=>e.includes('Ozon 品牌属性明确填写无品牌')));
   assert.equal(validateContentReview(r,p).valid,false);
   assert.ok(validateContentReview(r,p,{attributes:[{...META[0],is_required:true}]}).errors.some(e=>e.includes('强制填写品牌')));
   p.draft.attributes=[{id:85,values:[{value:'Hidden brand'}]}];r.draft_sha256=draftSha256(p.draft);
