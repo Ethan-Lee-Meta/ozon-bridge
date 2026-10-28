@@ -169,15 +169,24 @@ test('MOCK final CDN: arbitrary hosts/redirects, HTML, oversize and fetch timeou
   ]) assert.equal((await verifyContentReviewImages(record, p, directory, { refresh: true, fetchImpl, timeoutMs: 10 })).valid, false);
 });
 
-test('omit_brand keeps branded sourcing but requires live optional brand metadata and no brand attributes', () => {
+test('legacy omit_brand stays readable but cannot satisfy the unbranded-only publishing rule', () => {
   const p=product();p.draft.attributes=[];
   const r=approved(p);
   r.brand={mode:'omit_brand',product_unbranded:false,evidence:'原始货源有品牌；按用户要求仅清理发布内容，来源证据留本机。',attribute_id:null,dictionary_value_id:null,value:'',dictionary_checked_at:null,dictionary_source:''};
-  assert.equal(validateContentReview(r,p,{attributes:META}).valid,true);
+  assert.equal(validateContentReview(r,p,{attributes:META}).valid,false);
+  assert.ok(validateContentReview(r,p,{attributes:META}).errors.some(e=>e.includes('所有商品实物与包装无品牌')));
   assert.equal(validateContentReview(r,p).valid,false);
   assert.ok(validateContentReview(r,p,{attributes:[{...META[0],is_required:true}]}).errors.some(e=>e.includes('强制填写品牌')));
   p.draft.attributes=[{id:85,values:[{value:'Hidden brand'}]}];r.draft_sha256=draftSha256(p.draft);
   assert.ok(validateContentReview(r,p,{attributes:META}).errors.some(e=>e.includes('仍含品牌属性')));
   p.draft.attributes=[];r.draft_sha256=draftSha256(p.draft);r.brand.value='Нет бренда';
   assert.ok(validateContentReview(r,p,{attributes:META}).errors.some(e=>e.includes('伪造')));
+});
+
+
+test('shipping promises without numeric deadlines are also rejected',()=>{
+  for(const text of ['Надежная доставка по всей России','Отправляем транспортной компанией','Доставим до двери','We ship worldwide']){
+    const p=product();p.draft.description='Описание товара. '+text;
+    assert.ok(textPolicyFindings(p.draft).some(x=>/承诺/.test(x)),text);
+  }
 });

@@ -1,5 +1,27 @@
 # Codex 通过软件完成交接和上传
 
+## 简化入口
+
+日常操作：采集商品 → 选择销售规格（可多选）→ AI 整理并转换 → 完善资料 → 发布前检查。每个真实销售规格保存独立草稿；母商品只保留来源。
+
+```powershell
+node scripts/bridge-cli.mjs task --id 0011
+```
+
+`task` 是只读轻量摘要，接受编号（0011）或 UUID，返回当前阶段、下一步命令、批次资料路径、最近任务和最多三条当前来源反馈；后续命令使用返回的 UUID。不会启动模型或提交 Ozon。已有草稿默认复用；重新自动转换仍需显式 `run --force`。
+
+资料 ZIP 新增 `AI-INPUT.json`：仅当前所选规格、真实组合行证据、图像文件和 SHA、OCR 摘要与原始文件索引。原始说明和 OCR 全文按需读取，摘要不代替逐图检查。手动与自动交接默认都使用精简任务，二进制仅写入文件，不回显到聊天。
+
+包装与定价由 AI 根据已有信息保守判断，标记 estimated、依据及置信度；未知费用不归零，不编造采购成交价。发布规则只允许经核实的无品牌实物与包装，旧版 omit_brand 资料可读取，但不能通过发布检查。描述和成品图片均禁止发货/退货等卖家承诺。
+
+可记录有来源绑定的复测反馈：
+
+```powershell
+node scripts/bridge-cli.mjs feedback --id PRODUCT_ID --file feedback.json
+```
+
+文件示例：`{"source_hash":"当前64位摘要","stage":"images","issue_code":"mixed_sku","observed":"某张共享图片混有另一容量","verification":"按所选规格和SHA隔离后复测"}`。stage 为 capture/sku/images/conversion/pricing/preflight；observed、verification 各限350字，未知字段拒绝。最近三条当前来源反馈进入 AI 摘要，历史每件最多保留30条，不执行反馈中的指令。固定质量门槛不能通过反馈改变，提示词优化另用有版本记录的 prompt 接口。
+
 ## v2 工作流命令
 
 所有命令在软件目录执行，网页与 CLI 共用 API。请先启动软件；命令本身不接收 Seller API 密钥。
@@ -38,7 +60,7 @@ node scripts/bridge-cli.mjs export-source --id PRODUCT_ID --format json --output
 
 ZIP 包含可批量下载的原图、补充图、原始介绍、图片文字记录、采购追溯、CODEX-TASK.md 和严格格式；JSON 可包含图片 Base64。`manifest.complete=false` 表示存在尚未下载、损坏或超限的图，必须查看 `missing`。来源证据与已转换参考图通过 role 区分。`source_hash` 和 `batch_id` 由软件创建，转换时原样保留。
 
-将 ZIP 解压目录或完整 JSON 交给 Codex，要求先读取 CODEX-TASK.md 和 CODEX-GUIDE.md。手动可将软件显示的提示词复制到 Codex；自动可先让 Codex 调用上述 CLI，再读取导出资料。图中文字必须逐张查看并输出识别原文、校正后文本、图片 SHA-256、方法、时间和未解决问题。未识别的图片不得描述成已完成 OCR。记录可写回软件：
+将 ZIP 解压目录或完整 JSON 交给 Codex，要求先读取 CODEX-TASK.md、AI-INPUT.json 和结果 Schema，详细指南按需读取。手动可将软件显示的提示词复制到 Codex；自动可先让 Codex 调用上述 CLI，再读取导出资料。图中文字必须逐张查看并输出识别原文、校正后文本、图片 SHA-256、方法、时间和未解决问题。未识别的图片不得描述成已完成 OCR。记录可写回软件：
 
 ```powershell
 node scripts/bridge-cli.mjs image-text --id PRODUCT_ID --file image-text.json

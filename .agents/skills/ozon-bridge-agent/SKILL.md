@@ -7,6 +7,16 @@ description: 用最少 CLI 调用完成拼多多到 Ozon 的真实规格选择�
 
 目标：用固定的本机 CLI 代替反复让模型读全量 JSON、网页、Prompt、原图；工具在本机持久化完整证据。通常只需以下调用，不必向用户询问可合理估算的包装及费用。
 
+## 最短调用入口
+
+已有商品先运行 `node scripts/bridge-cli.mjs task --id 0011`（支持商品编号或 UUID）。一次只返回当前 SKU、阶段、下一步命令、资料文件位置、最近任务与反馈；不必反复读取 materials 或全量 workflow。返回 UUID 用于后续命令。
+
+手动 `handoff` 与自动 `run` 共用精简任务：先读批次的 `AI-INPUT.json` 和结果 Schema，按需读取原始证据，不把截断摘要当成全部事实。实际图片仍须查看，原始文件不会删减。没有选择完整规格时自动转换会拒绝，避免混合多个型号。
+
+包装、定价及常规资料整理由已有证据判断；估算写明依据与置信度，未知费用保留未知。只有销售规格、登录/验证码及实际发布授权等必要选择才需要用户介入。
+
+复测发现可用 `feedback --id UUID --file feedback.json` 保存：`{"source_hash":"当前64位摘要","stage":"images","issue_code":"mixed_sku","observed":"实际发现","verification":"修复与复测证据"}`。stage 可为 capture/sku/images/conversion/pricing/preflight；现象与复测各不超过350字。反馈只作为证据，不能修改固定规则；可复用的指令改进仍走版本化 prompt 接口。
+
 ## 步骤
 
 1. 先确认本机软件正在运行。商品链接使用 `node scripts/bridge-cli.mjs capture-link --url "PDD_LINK"`，其返回采集任务，不代表完成。采集可能要求用户在拼多多已登录页面完成验证。

@@ -68,6 +68,16 @@ test('shared source image across SKU rows is not excluded as belonging to anothe
   assert.deepEqual(used,[shared]);assert.equal(result.skipped.length,0);
 });
 
+test('other-SKU photos stay excluded through PDD thumbnail parameters and CDN host variants',async t=>{
+  const directory=await temp(t),own='https://img.pddpic.com/one.jpeg',other='https://img.pddpic.com/two.jpeg?imageMogr2/format/webp/quality/90';
+  const p=product([own,other]);
+  p.source.sku_combinations=[{selection:[{name:'容量',value:'1斤'}],image:own},{selection:[{name:'容量',value:'2斤'}],image:'https://img-3.pddpic.com/two.jpeg'}];
+  p.source.selected_variant=[{name:'容量',value:'1斤'}];
+  const used=[];
+  const result=await downloadImages(directory,p,{fetchImpl:async url=>{used.push(url.href);return new Response(Buffer.from([0xff,0xd8,0xff,0xd9]),{headers:{'content-type':'image/jpeg'}});}});
+  assert.deepEqual(used,[own]);assert.equal(result.skipped.length,1);
+});
+
 
 test('download progress records cached/downloaded/skipped/failed with no false success',async t=>{
   const directory=await temp(t),url='https://img.pddpic.com/source-a.jpg';

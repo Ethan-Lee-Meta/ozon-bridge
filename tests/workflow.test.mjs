@@ -544,3 +544,38 @@ test('missing local OCR does not make verified downloaded source images disappea
   assert.equal(exported.data.manifest.image_count,1);
   assert.equal(exported.data.manifest.complete,true);
 });
+
+
+test('compact agent API resolves display number, persists bounded feedback and writes a focused handoff',async t=>{
+  const f=await fixture(t),p=await f.capture();
+  let task=await f.request(`/api/products/${p.productNo}/agent-task`);
+  assert.equal(task.status,200);assert.equal(task.data.id,p.id);
+  for(const key of [f.session.csrfToken,f.session.settings.pairToken])assert.equal(JSON.stringify(task.data).includes(key),false);
+  const feedback={source_hash:p.sourceHash,stage:'images',issue_code:'ocr_noise',observed:'供应商图混有承诺',verification:'原始证据保留，成品逐图审核'};
+  assert.equal((await f.request(`/api/products/${p.id}/agent-feedback`,feedback)).data.saved,true);
+  assert.equal((await f.request(`/api/products/${p.id}/agent-feedback`,{...feedback,source_hash:'0'.repeat(64)})).status,409);
+  task=await f.request(`/api/products/${p.id}/agent-task`);
+  assert.equal(task.data.feedback[0].issue_code,'ocr_noise');
+  const handoff=(await f.request(`/api/products/${p.id}/codex`,{mode:'manual'})).data;
+  const folder=path.dirname(handoff.batch.inputPath);
+  const brief=JSON.parse(await readFile(path.join(folder,'AI-INPUT.json'),'utf8'));
+  const prompt=await readFile(path.join(folder,'CODEX-TASK.md'),'utf8');
+  assert.equal(brief.id,p.id);assert.equal(brief.source_hash,p.sourceHash);
+  assert.match(prompt,/先读 AI-INPUT.json/);assert.ok(prompt.length<6000);
+  const latest=(await f.request(`/api/products/${p.id}/agent-task`)).data;
+  assert.equal(latest.artifacts.input,path.join(folder,'AI-INPUT.json'));
+  const exported=(await f.request(`/api/products/${p.id}/source-package.json`)).data;
+  assert.ok(exported.prompt.length<6000);assert.match(exported.prompt,/AI-INPUT.json/);
+  assert.ok(exported.manifest.files.some(x=>x.filename==='AI-INPUT.json'));
+  assert.ok(exported.manifest.files.some(x=>x.filename==='previous-result.json'));
+  assert.equal(f.app.store.state.jobs.length,0);
+});
+
+test('automatic conversion rejects an unchosen multi-model source before any model call',async t=>{
+  let calls=0;
+  const f=await fixture(t,{codexOptions:{capability:{available:true},run:async()=>{calls++;}}});
+  const p=(await f.request('/api/capture',{...source,variant_groups:[{name:'型号',values:[{label:'大号'},{label:'小号'}]}]})).data.product;
+  assert.equal((await f.request(`/api/products/${p.id}/pipeline`,{})).status,409);
+  assert.equal((await f.request(`/api/products/${p.id}/codex`,{mode:'automatic'})).status,409);
+  assert.equal(calls,0);assert.equal(f.app.store.state.jobs.length,0);
+});

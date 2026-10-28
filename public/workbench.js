@@ -164,19 +164,23 @@ function productCard(p,wf,allProducts=[]){
   const childCount=p.variantSourceOnly?allProducts.filter(item=>item.variantParentId===p.id).length:0;
   const busy=wf.tasks?.find(t=>t.product_id===p.id&&t.status==='running');
   const published=['submitted','submitting','imported','unknown'].includes(p.status);
-  const main=p.variantSourceOnly?'<span class="wb-sku-footnote">货源母商品（不发布）</span>':p.status==='imported'?btn('status','核验可售状态',p.id,'primary'):published?btn('status','查看平台状态',p.id,'primary'):p.draft?btn('publish','检查并上架',p.id,'primary'):p.imageText?.records?.length?btn('handoff','交给 Codex 转换',p.id,'primary'):btn('prepare','下载并整理资料',p.id,'primary');
   const variantAvailable=(p.source?.variant_groups||[]).length>0;
-  const variantChosen=Array.isArray(p.source?.selected_variant)&&p.source.selected_variant.length===p.source?.variant_groups?.length&&variantAvailable;
-  const cached=p.imageText?.records?.find(r=>r.source_url===p.source?.images?.[0]);
+  const variantChosen=variantAvailable&&p.source.variant_groups.every(g=>p.source.selected_variant?.some(v=>v.name===g.name&&g.values.some(o=>o.label===v.value)));
+  const chooseFirst=!published&&!p.variantParentId&&(p.variantSourceOnly||(variantAvailable&&!variantChosen));
+  const incomplete=Boolean(p.draft?.missing_fields?.length)||!p.draft?.images?.length||!p.contentReview;
+  const main=p.status==='imported'?btn('status','核验可售状态',p.id,'primary'):published?btn('status','查看平台状态',p.id,'primary'):chooseFirst?btn('variant',p.variantSourceOnly?'添加更多销售规格':'选择销售规格（可多选）',p.id,'primary'):p.draft?(incomplete?btn('handoff','继续完善 AI 资料',p.id,'primary'):btn('publish','发布前检查',p.id,'primary')):btn('pipeline','AI 整理并转换',p.id,'primary');
+  const selectedSkuImage=(p.source?.sku_combinations||[]).find(row=>JSON.stringify(row.selection)===JSON.stringify(p.source?.selected_variant||[]))?.image;
+  const coverSource=selectedSkuImage||p.source?.images?.[0];
+  const cached=p.imageText?.records?.find(r=>r.source_url===coverSource);
   const converted=p.convertedImages?.[0];
-  const image=converted?`/api/products/${p.id}/materials-image/${converted.sha256}`:cached?`/api/products/${p.id}/materials-image/${cached.image_sha256}`:imageUrl(p.source?.images?.[0]);
+  const image=converted?`/api/products/${p.id}/materials-image/${converted.sha256}`:cached?`/api/products/${p.id}/materials-image/${cached.image_sha256}`:imageUrl(coverSource);
   const problems=(p.errors||[]).map(message=>({kind:'error',raw:typeof message==='string'?message:JSON.stringify(message)}));
   const missing=(p.draft?.missing_fields||[]).map(message=>({kind:'missing',...classifyMissingField(message)}));
   const issueCount=problems.length+missing.length;
   const phase=p.publication?.summary?.stage==='on_sale'?'平台已核验可售':stages[p.status]||'待处理';
   return `<article class="wb-product"><div class="wb-product-top"><div class="wb-cover">${image?`<img src="${esc(image)}" alt="${converted?'俄语转换图预览':'商品原图'}" loading="lazy" referrerpolicy="no-referrer">`:'<span>暂无图片</span>'}</div><div class="wb-product-intro"><span class="wb-badge ${p.sample?'sample':''}">${p.sample?'示例 · 不会真实发布':esc(phase)}</span><span class="wb-product-number">${esc(productLabel(p))}</span>${parent?`<span class="wb-variant-family">同组：${esc(productLabel(parent))}</span>`:p.variantSourceOnly?`<span class="wb-variant-family">已选 ${childCount} 个独立销售规格</span>`:''}<h3>${esc(p.source?.title||'未命名商品')}</h3>${p.draft?.name?`<p class="wb-russian">${esc(p.draft.name)}</p>`:''}<p class="wb-product-variant">${esc(selectedVariantText(p))}</p><p class="wb-product-count">${p.source?.images?.length||0} 张候选原图 <i>·</i> ${p.imageText?.records?.length||0} 张已有识别记录${p.convertedImages?.length?` <i>·</i> ${p.convertedImages.length} 张转换成品图`:""}</p></div></div>
   ${busy?`<div class="wb-progress"><span class="spinner"></span>${esc(busy.message)}</div>`:''}${issueCount?`<details class="wb-issues"><summary>${issueCount} 项需要处理 · 按阶段查看修复入口</summary><div class="wb-issues-note">这是草稿待补资料，不等于 Ozon 平台报错。修复后需重新检查草稿，不能仅删除提示文字。</div><ul>${problems.map(item=>`<li class="wb-issue"><strong>程序提示</strong><p>${esc(item.raw)}</p></li>`).join('')}${missing.map(item=>`<li class="wb-issue"><strong>${esc(item.stage)}</strong><p class="wb-issue-description">${esc(item.raw)}</p><p class="wb-issue-guidance">${esc(item.hint)}</p>${issueAction(item,p.id)}</li>`).join('')}</ul></details>`:''}
-  <div class="wb-product-actions">${!published&&!p.variantParentId?btn('variant',p.variantSourceOnly?'添加更多销售规格':'选择多个销售规格',p.id,variantChosen?'secondary':'primary'):''}${busy?'<button class="button primary" disabled>任务进行中…</button>':main}<button class="button secondary" data-action="view-materials" data-id="${esc(p.id)}">查看全部资料</button><button class="row-link" data-action="download-source-package" data-id="${esc(p.id)}">下载 ZIP ↓</button></div>
+  <div class="wb-product-actions">${!published&&!p.variantParentId&&!chooseFirst?btn('variant','调整销售规格',p.id,'secondary'):''}${busy?'<button class="button primary" disabled>任务进行中…</button>':main}${p.variantSourceOnly?'<span class="wb-sku-footnote">货源母商品（不发布）</span>':''}<button class="button secondary" data-action="view-materials" data-id="${esc(p.id)}">查看全部资料</button><button class="row-link" data-action="download-source-package" data-id="${esc(p.id)}">下载 ZIP ↓</button></div>
   <div class="wb-product-management">${busy?'<span class="wb-deletion-disabled">任务进行中，暂不可删除</span>':published||p.variantSourceOnly?btn('product-archive','移出工作区',p.id,'danger-text'):btn('product-delete','删除商品',p.id,'danger-text')}</div>
   <details class="wb-more"><summary>更多操作与高级资料</summary><div class="wb-more-actions">${!published&&!p.variantSourceOnly?`${btn('ocr','识别图片文字',p.id)}${btn('handoff','复制 Codex 任务',p.id)}${btn('automatic','自动转换并导回',p.id)}${btn('host','托管转换图片',p.id)}`:''}<button class="button secondary" data-action="edit" data-id="${p.id}">编辑 / 审核</button><button class="button secondary" data-action="listing-context" data-id="${p.id}">采购与适配</button>${btn('image-plan','图片处理清单',p.id)}${!published&&!p.variantSourceOnly&&p.draft?btn('edit-image','本机编辑图片',p.id):''}${!published&&!p.variantSourceOnly&&wf.media?.configured?btn('pipeline-host','AI 转换并托管图片',p.id):''}${p.status==='imported'?`${btn('stock','设置仓库库存',p.id)}${p.stockOperation?.status==='unknown'?btn('stock-reconcile','核对上次库存操作',p.id):''}${btn('status','查询平台状态',p.id)}`:''}</div>${p.publication?`<pre class="wb-json">${esc(JSON.stringify(p.publication.summary,null,2))}</pre>`:''}</details></article>`;
 }
@@ -473,6 +477,10 @@ export function installWorkbench({api,refresh,getState,getWorkflow,toast,copy,pu
         const plan=await api(`/api/products/${encodeURIComponent(id)}/image-work-plan`,undefined,'GET');
         dialog('当前商品 · 图片处理及审核清单',renderImageWorkPlan(plan));
         return;
+      }
+      if(action==='pipeline'){
+        const result=await api(`/api/products/${encodeURIComponent(id)}/pipeline`,{ui_check:true});
+        await refresh();toast(result.skipped?'已有转换稿，请继续完善资料。':'已开始整理图片、OCR 和 AI 转换，可在操作记录查看结果。','success');return;
       }
       if(action==='pipeline-host'){
         if(!getWorkflow().media?.configured)throw new Error('请先展开图片自动托管并配置 S3 存储。');

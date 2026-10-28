@@ -9,6 +9,8 @@ const MAX_RESPONSE = 128 * 1024 * 1024;
 const HELP = `商品桥本机调用（Node.js 20+；先启动本机网页）
 
 node scripts/bridge-cli.mjs list
+node scripts/bridge-cli.mjs task --id PRODUCT_ID_OR_NUMBER
+node scripts/bridge-cli.mjs feedback --id PRODUCT_ID --file feedback.json
 node scripts/bridge-cli.mjs workflow --compact
 node scripts/bridge-cli.mjs workflow
 node scripts/bridge-cli.mjs capture-link --url PDD_PRODUCT_URL
@@ -128,6 +130,8 @@ export async function runBridgeCli(argv, { fetchImpl = globalThis.fetch, output 
   const summary = product => ({ id: product.id, title: product.source?.title, status: product.status, source_hash: product.sourceHash, offer_id: product.draft?.offer_id || product.sellerOfferId || null, ozon_product_id: product.ozonProductId ?? null, ozon_sku: product.ozonSku ?? null, task_id: product.taskId, errors: product.errors || [] });
   async function save(bytes) { if (!options.output) throw new Error('必须指定 --output 保存路径。'); const target = path.resolve(options.output); await mkdir(path.dirname(target), { recursive: true }); await writeFile(target, bytes, { mode: 0o600 }); return target; }
   switch (command) {
+    case 'task': output(await request(`/api/products/${id()}/agent-task`)); break;
+    case 'feedback': output(await request(`/api/products/${id()}/agent-feedback`,{method:'POST',body:await fromFile()})); break;
     case 'workflow': {
       const wf=await request('/api/workflow');
       if(!options.compact){output(wf);break;}

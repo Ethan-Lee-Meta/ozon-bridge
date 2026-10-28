@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "拼多多 → Ozon 本机采集助手",
-  "version": "2.1.1",
+  "version": "2.1.3",
   "description": "采集拼多多商品图文及真实SKU，支持商品页内规格采集与本机Ozon工作台配对同步。",
   "permissions": [
     "activeTab",

@@ -185,3 +185,31 @@ test('hashed-class fallback also ignores sales counters without inventing SKU ro
   ]}]);
   assert.equal(Object.hasOwn(collected,'sku_combinations'),false);
 });
+
+test('real snowblower role=button SKU controls retain two groups and exclude scarcity badges',()=>{
+  const roots=[];
+  const headings=[];
+  for(const [name,labels] of [['型号',['21寸扫雪机','家用便携式']],['款式',['10米电源线','20米电源线','50米电源线']]]){
+    const heading=element({text:name});
+    const nodes=labels.map(label=>{const node=element({text:label+'\n快要抢光'});node.contains=()=>false;node.getAttribute=key=>key==='aria-label'?label:null;return node;});
+    const parent={parentElement:null,children:[],querySelectorAll:selector=>selector.includes('[role="button"]')?nodes:[]};
+    heading.parentElement=parent;headings.push(heading);roots.push(parent);
+  }
+  const modal=element();modal.contains=node=>roots.includes(node);modal.querySelectorAll=()=>headings;
+  const captured=withPage({skuRoots:[modal]},collectProductPage);
+  assert.deepEqual(captured.variant_groups,[
+    {name:'型号',values:[{label:'21寸扫雪机'},{label:'家用便携式'}]},
+    {name:'款式',values:[{label:'10米电源线'},{label:'20米电源线'},{label:'50米电源线'}]}
+  ]);
+  assert.equal(captured.sku_combinations,undefined);
+});
+
+
+test('SKU modal headings do not become static product specifications',()=>{
+  const model=element({text:'型号'}),material=element({text:'材质'});
+  const chooser=element({text:'型号\n21寸扫雪机\n快要抢光\n家用便携式'});
+  chooser.querySelectorAll=()=>[element({text:'21寸扫雪机'})];model.parentElement=chooser;
+  material.parentElement=element({text:'材质\n铜'});
+  const captured=withPage({labels:[model,material]},collectProductPage);
+  assert.deepEqual(captured.specs,['材质: 铜']);
+});

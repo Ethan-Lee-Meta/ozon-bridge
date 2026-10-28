@@ -681,7 +681,7 @@ test('HTTP recovery: interrupted submitting job becomes unknown after restart an
   assert.equal(oldSession.status, 403);
 });
 
-test('HTTP + MOCK omit_brand: optional brand omitted, required brand blocks, final image bytes still checked', async t => {
+test('HTTP + MOCK legacy omit_brand blocks even when the live category allows omission', async t => {
   for (const required of [false,true]) {
     const context=await fixture(t,{'/v1/description-category/attribute':()=>mockResponse({result:META.map(m=>m.id===85?{...m,is_required:required}:m)})});
     const {ids}=await prepared(context);
@@ -692,7 +692,8 @@ test('HTTP + MOCK omit_brand: optional brand omitted, required brand blocks, fin
     const save=()=>context.request('/api/content-reviews',{method:'POST',body:{schema_version:'1.0',kind:'ozon-content-review',products:[r]}});
     assert.equal((await save()).status,200);
     const check=await context.request('/api/ozon/validate',{method:'POST',body:{ids}});
-    assert.equal(Boolean(check.data.validationToken),!required,check.text);
+    assert.equal(check.data.validationToken,null,check.text);
+    assert.ok(check.data.results[0].errors.some(e=>e.includes('所有商品实物与包装无品牌')));
     assert.equal(context.ozonMock.calls.filter(c=>c.route==='/v1/description-category/attribute/values').length,0);
     if(required)assert.ok(check.data.results[0].errors.some(e=>e.includes('强制填写品牌')));
     else{
@@ -705,7 +706,7 @@ test('HTTP + MOCK omit_brand: optional brand omitted, required brand blocks, fin
 });
 
 
-test('HTTP + MOCK omit_brand: validated category evidence survives final submit, with exactly one import', async t => {
+test('HTTP + MOCK legacy brand omission cannot obtain or bypass a publish validation token', async t => {
   const context = await fixture(t, {
     '/v1/description-category/attribute': () => mockResponse({result:META.map(m => m.id===85 ? {...m,is_required:false} : m)}),
   });
@@ -717,13 +718,8 @@ test('HTTP + MOCK omit_brand: validated category evidence survives final submit,
   review.brand={mode:'omit_brand',product_unbranded:false,evidence:'来源商品保留品牌证据，当前类别允许省略品牌属性。',attribute_id:null,dictionary_value_id:null,value:'',dictionary_checked_at:null,dictionary_source:''};
   assert.equal((await context.request('/api/content-reviews',{method:'POST',body:{schema_version:'1.0',kind:'ozon-content-review',products:[review]}})).status,200);
   const check=await context.request('/api/ozon/validate',{method:'POST',body:{ids}});
-  assert.ok(check.data.validationToken,check.text);
-  const submit=await context.request('/api/ozon/submit',{method:'POST',body:{ids,validationToken:check.data.validationToken,confirmation:'UPLOAD'}});
-  assert.equal(submit.status,200,submit.text);
-  const imports=context.ozonMock.calls.filter(c=>c.route==='/v3/product/import');
-  assert.equal(imports.length,1,'preflight/submit must make exactly one real import attempt');
-  assert.equal(imports[0].body.items[0].attributes.some(a=>a.id===85),false);
-  const replay=await context.request('/api/ozon/submit',{method:'POST',body:{ids,validationToken:check.data.validationToken,confirmation:'UPLOAD'}});
-  assert.equal(replay.status,409);
-  assert.equal(context.ozonMock.calls.filter(c=>c.route==='/v3/product/import').length,1);
+  assert.equal(check.data.validationToken,null,check.text);
+  const submit=await context.request('/api/ozon/submit',{method:'POST',body:{ids,validationToken:'missing',confirmation:'UPLOAD'}});
+  assert.equal(submit.status,409,submit.text);
+  assert.equal(context.ozonMock.calls.filter(c=>c.route==='/v3/product/import').length,0);
 });

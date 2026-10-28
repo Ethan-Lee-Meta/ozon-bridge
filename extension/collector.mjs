@@ -81,12 +81,14 @@ export function collectProductPage() {
     if (source) { addImage(source); if (usingLazy || !img.naturalWidth) lazyImages++; }
   }
   const specs = [];
+  const isSkuControl = node => Boolean(node.closest?.('[role="dialog"], [aria-modal="true"], [class*="sku"], [class*="Sku"]')
+    || node.querySelectorAll?.('button, [role="button"]').length);
   const addSpec = value => { const item = text(value, 500); if (item && !specs.includes(item)) specs.push(item); };
   for (const item of [product?.additionalProperty || []].flat().slice(0, 80)) {
     if (item?.name && item?.value !== undefined) addSpec(`${item.name}: ${item.value}`);
   }
   for (const row of [...document.querySelectorAll('tr, [class*="spec-item"], [class*="specItem"], [class*="attribute-item"], [class*="parameter-item"], [class*="parameterItem"]')].slice(0, 150)) {
-    if (visible(row)) addSpec(row.innerText);
+    if (visible(row) && !isSkuControl(row)) addSpec(row.innerText);
   }
   // Obfuscated PDD classes change frequently. Short label/value parents provide a
   // semantic fallback without collecting review counts or inventing SKU options.
@@ -95,7 +97,7 @@ export function collectProductPage() {
     const name = text(label.innerText, 80).replace(/[:：]\s*$/, '').trim();
     if (!parameterLabel.test(name) || !visible(label) || (label.childElementCount || 0) > 1) continue;
     const parent = label.parentElement;
-    if (!parent || !visible(parent) || parent.closest?.('[class*="review"], [class*="comment"], [id*="review"], [id*="comment"]')) continue;
+    if (!parent || !visible(parent) || isSkuControl(parent) || parent.closest?.('[class*="review"], [class*="comment"], [id*="review"], [id*="comment"]')) continue;
     const raw = text(parent.innerText, 600);
     if (!raw.startsWith(name) || raw.length > 180 || /评价|评论|追评|买家|回购/.test(raw)) continue;
     const value = raw.slice(name.length).replace(/^[\s:：]+/, '').trim();
@@ -129,7 +131,7 @@ export function collectProductPage() {
       if (!variantTitle.test(name) || variant_groups.some(group => group.name === name)) continue;
       for (let wrapper = heading.parentElement, depth = 0; wrapper && depth < 3; wrapper = wrapper.parentElement, depth++) {
         if (!root.contains(wrapper)) break;
-        const controls = [...wrapper.querySelectorAll('button, [role="radio"], [role="option"], [data-sku-id], li')].slice(0, 100);
+        const controls = [...wrapper.querySelectorAll('button, [role="button"], [role="radio"], [role="option"], [data-sku-id], li')].slice(0, 100);
         // PDD may have a single 'Confirm' button plus plain div/span option
         // chips, so always examine leaf chips instead of requiring zero buttons.
         for (const row of [...(wrapper.children || [])].slice(0, 12)) {
@@ -139,8 +141,8 @@ export function collectProductPage() {
         const values=[], labels=new Set();
         for (const option of controls) {
           if (!visible(option) || option === heading || option.contains(heading)) continue;
-          const label = text(option.innerText || option.getAttribute?.('aria-label') || '', 100);
-          if (!label || label === name || label.length > 45 || salesCounter.test(label) || /^(?:确定|购买|立即购买|加入购物车|已选|请选择|数量|¥|￥)/.test(label) || /[¥￥]\s*\d/.test(label) || labels.has(label)) continue;
+          const label = text(option.getAttribute?.('aria-label') || option.innerText || '', 100);
+          if (!label || label === name || label.length > 45 || salesCounter.test(label) || /^(?:快要抢光|确定|关闭弹窗|减少数量|增加数量|购买|立即购买|加入购物车|已选|请选择|数量|¥|￥)/.test(label) || /[¥￥]\s*\d/.test(label) || labels.has(label)) continue;
           labels.add(label);
           const imageNode = option.querySelector?.('img');
           const image = imageUrl(imageNode?.currentSrc || imageNode?.getAttribute?.('src') || '');
@@ -165,12 +167,12 @@ export function collectProductPage() {
       const name=text(heading.innerText,40).replace(/[：:]$/, '').trim();
       if(!variantTitle.test(name)||variant_groups.some(g=>g.name===name))continue;
       for(let container=heading.parentElement,depth=0;container&&depth<4;container=container.parentElement,depth++){
-        const nodes=[...container.querySelectorAll('button,[role="radio"],[role="option"],[aria-checked],[data-sku-id],[data-spec-id]')].slice(0,75);
+        const nodes=[...container.querySelectorAll('button,[role="button"],[role="radio"],[role="option"],[aria-checked],[data-sku-id],[data-spec-id]')].slice(0,75);
         const options=[],seen=new Set();
         for(const node of nodes){
           if(!visible(node)||node===heading||node.contains?.(heading))continue;
-          const label=text(node.innerText||node.getAttribute?.('aria-label')||'',100);
-          if(!label||label===name||label.length>60||salesCounter.test(label)||/^(?:确定|购买|立即购买|加入购物车|已选|请选择|数量|客服)/.test(label)||/[¥￥]\s*\d/.test(label)||seen.has(label))continue;
+          const label=text(node.getAttribute?.('aria-label')||node.innerText||'',100);
+          if(!label||label===name||label.length>60||salesCounter.test(label)||/^(?:快要抢光|确定|关闭弹窗|减少数量|增加数量|购买|立即购买|加入购物车|已选|请选择|数量|客服)/.test(label)||/[¥￥]\s*\d/.test(label)||seen.has(label))continue;
           seen.add(label);options.push({label});
         }
         if(options.length>=2&&options.length<=36){variant_groups.push({name,values:options});break;}

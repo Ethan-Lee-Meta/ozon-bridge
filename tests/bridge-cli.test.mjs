@@ -201,3 +201,11 @@ test('two-product acceptance reads real local records and cached material manife
  assert.equal(JSON.stringify(seen[0]).includes(state.settings.pairToken),false);
  assert.equal(JSON.stringify(seen[0]).includes(state.csrfToken),false);
 });
+
+
+test('CLI task uses one small endpoint and accepts human product numbers',async()=>{
+  const mock=mocked(()=>({id:'product-01',phase:'convert',next:{command:'run'}})),out=[];
+  await runBridgeCli(['task','--id','0011'],{...mock,output:value=>out.push(value)});
+  assert.deepEqual(mock.calls.map(x=>x.route),['/api/products/0011/agent-task']);
+  assert.equal(out[0].phase,'convert');
+});

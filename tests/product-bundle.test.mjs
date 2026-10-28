@@ -210,6 +210,18 @@ test('REAL #0009 brand claim is kept as unresolved supplier evidence, not silent
   assert.ok(built.jsonPackage.content_markdown.includes('来源品牌参数：YAT/亚特'));
   assert.equal(built.manifest.evidence.publication_ready,false);
 });
+
+test('SKU bundle cannot include another SKU thumbnail from a different PDD CDN transform',async t=>{
+  const {directory,p,folder}=await sourceFixture(t);
+  const own='https://img.pddpic.com/own.jpeg',other='https://img-2.pddpic.com/other.jpeg?imageMogr2/quality/90';
+  p.source=normalizeSource({...p.source,images:[own,other],variant_groups:[{name:'容量',values:[{label:'1斤'},{label:'2斤'}]}],selected_variant:[{name:'容量',value:'1斤'}],sku_combinations:[{selection:[{name:'容量',value:'1斤'}],image:own},{selection:[{name:'容量',value:'2斤'}],image:'https://img.pddpic.com/other.jpeg'}]});
+  p.sourceHash=sourceHash(p.source);
+  const file=path.join(folder,'own.png');await writeFile(file,png);
+  await writeFile(path.join(folder,'manifest.json'),JSON.stringify({files:[{source:own,path:file,sha256:hash(png)}]}));
+  const bundle=await buildSourceBundle(p,{directory});
+  assert.equal(bundle.manifest.complete,true);
+  assert.deepEqual(bundle.jsonPackage.images.map(i=>i.source_url),[own]);
+});
 test('source no-brand claim is not elevated into proof of physical SKU branding',async t=>{
   const {directory,p}=await sourceFixture(t);
   p.source=normalizeSource({...p.source,specs:['品牌：无品牌']});

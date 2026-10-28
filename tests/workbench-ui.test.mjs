@@ -128,7 +128,7 @@ test('selected variants appear in product card summary',()=>{
   const p={id:'sku-set',productNo:12,status:'converted',source:{title:'坐垫',images:[],variant_groups:[{name:'颜色',values:[{label:'灰色'}]},{name:'套餐',values:[{label:'单个装'}]}],selected_variant:[{name:'颜色',value:'灰色'},{name:'套餐',value:'单个装'}]},draft:{images:[],missing_fields:[]}};
   const html=renderWorkbench({products:[p]},{});
   assert.match(html,/颜色：灰色 \/ 套餐：单个装/);
-  assert.match(html,/选择多个销售规格/);
+  assert.match(html,/调整销售规格/);
 });
 
 test('all product cards have safe local remove actions and published items are recoverably archived',()=>{
@@ -284,4 +284,16 @@ test('image edit action is available only for non-published converted SKU drafts
  assert.match(renderWorkbench({products:[base]},{tasks:[]}),/data-wf-action="edit-image"/);
  assert.doesNotMatch(renderWorkbench({products:[{...base,draft:null,status:'collected'}]},{tasks:[]}),/data-wf-action="edit-image"/);
  assert.doesNotMatch(renderWorkbench({products:[{...base,status:'imported'}]},{tasks:[]}),/data-wf-action="edit-image"/);
+});
+
+
+test('card exposes a single primary next step and does not offer publishing an incomplete or unselected draft',()=>{
+  const p={id:'flow-1',source:{title:'测试',images:[],variant_groups:[{name:'型号',values:[{label:'大号'},{label:'小号'}]}]},status:'converted',draft:{images:[],missing_fields:['images: 未完成']}};
+  let html=renderWorkbench({products:[p]},{});
+  let actions=html.match(/<div class="wb-product-actions">(.*?)<\/div>/s)[1];
+  assert.equal((actions.match(/button primary/g)||[]).length,1);
+  assert.match(actions,/选择销售规格（可多选）/);assert.doesNotMatch(actions,/发布前检查|检查并上架|AI 整理并转换/);
+  html=renderWorkbench({products:[{...p,source:{...p.source,selected_variant:[{name:'型号',value:'大号'}]}}]},{});
+  actions=html.match(/<div class="wb-product-actions">(.*?)<\/div>/s)[1];
+  assert.match(actions,/继续完善 AI 资料/);assert.doesNotMatch(actions,/发布前检查/);
 });
